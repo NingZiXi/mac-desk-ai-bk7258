@@ -3,7 +3,7 @@
 #include <os/str.h>
 #include "easyflash.h"
 #include "env_module.h"
-#include "apconfig_example.h"
+#include "wifi_setup.h"
 #if (CONFIG_EASY_FLASH && CONFIG_EASY_FLASH_V4)
 #include "bk_ef.h"
 #endif
@@ -43,7 +43,7 @@ static int _env_get_net_config(net_info_t* net_cfg)
 
         if(BK_OK == ret){
             os_memcpy(net_cfg, &g_net_info, sizeof(net_info_t));
-            LOGI("ssid: %s, password: %s\n", net_cfg->ssid, net_cfg->pwd);
+            LOGI("ssid: %s\n", net_cfg->ssid);
         }
     }while(0);
 

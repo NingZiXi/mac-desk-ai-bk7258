@@ -3,7 +3,8 @@
 #include "cli.h"
 #include "bk_cli.h"
 #include "env_module.h"
-#include "apconfig_example.h"
+#include "wifi_setup.h"
+#include "system_manager.h"
 
 static void cli_env_help(void)
 {
@@ -13,6 +14,8 @@ static void cli_env_help(void)
     CLI_RAW_LOGI("    get_net - Get network information\n");
     CLI_RAW_LOGI("    set_net - Set network information\n");
     CLI_RAW_LOGI("    del_net - Delete network information\n");
+    CLI_RAW_LOGI("    page    - Serve the Wi-Fi setup page on this network for 10 minutes, to look at it\n");
+    CLI_RAW_LOGI("    page ap - Real Wi-Fi setup with the hot spot; the stored network stays until a new one works\n");
     CLI_RAW_LOGI("    get_spk - Get speaker information\n");
     CLI_RAW_LOGI("    set_spk - Set speaker information\n");
     CLI_RAW_LOGI("    del_spk - Delete speaker information\n");
@@ -83,6 +86,12 @@ static void cli_env_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
         } else {
             CLI_LOGE("Failed to delete network information\n");
         }
+    } else if (os_strcmp(argv[1], "page") == 0) {
+        bool ap = argc > 2 && os_strcmp(argv[2], "ap") == 0;
+        if (ap) {
+            system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_NET_NULL);
+        }
+        CLI_LOGI("page: %d\n", wifi_setup_start(!ap));
     } else if (os_strcmp(argv[1], "get_spk") == 0) {
         if (env_module_instance() && env_module_instance()->getSpkInfo) {
             int spk_info = 0;

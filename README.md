@@ -83,7 +83,7 @@
 - [ ] 正常距离说话时麦克风偏弱，靠近才识别得准
 - [ ] 电池电量百分比没有校准
 - [ ] 2026-12-22 版外壳还没有打印验证
-- [ ] 配网网页用的 webnet 是 GPL-2.0，换掉之前不发布编译好的固件
+- [ ] 发布编译好的固件之前，要先向博通确认两个闭源库能否再分发
 - “你好小智”唤醒词需要向博通购买授权码；没有授权码时用按键唤醒
 
 ## 许可证
@@ -93,7 +93,7 @@
 | 硬件 `hardware/` | [CERN-OHL-S-2.0](hardware/LICENSE) |
 | 外壳 `enclosure/`、文档 `docs/` | [CC BY-SA 4.0](enclosure/LICENSE) |
 | 固件 `firmware/` 中我们写的部分 | [MIT](firmware/LICENSE) |
-| 固件中的博通小智方案和其他第三方内容 | Apache-2.0、GPL-2.0 等，见 [THIRD_PARTY.md](THIRD_PARTY.md) |
+| 固件中的博通小智方案和其他第三方内容 | Apache-2.0、EPL-1.0 等，见 [THIRD_PARTY.md](THIRD_PARTY.md) |
 
 详见 [LICENSE.md](LICENSE.md)。更新记录见 [CHANGELOG.md](CHANGELOG.md)，参与方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

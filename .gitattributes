@@ -2,10 +2,10 @@
 * -text
 
 # what GitHub shows as "language": leave out third-party and generated code
-firmware/app/ap/main/ap_config/** linguist-vendored
 firmware/app/ap/components/paho-mqtt/** linguist-vendored
 firmware/app/ap/main/ui/font_*.c linguist-generated
 firmware/app/ap/main/ui/chime_mp3.c linguist-generated
+firmware/app/ap/main/net_config/setup_page.c linguist-generated
 firmware/app/ap/components/bk_kws/** linguist-vendored
 docs/*.html linguist-documentation
 firmware/ui-design/*.html linguist-documentation

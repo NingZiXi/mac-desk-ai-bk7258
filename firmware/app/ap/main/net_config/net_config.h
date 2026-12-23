@@ -15,7 +15,7 @@
 #include "cJSON.h"
 #include "common.h"
 
-#include "apconfig_example.h"
+#include "wifi_setup.h"
 
 #include <modules/wifi.h>
 #include <components/event.h>
@@ -23,9 +23,6 @@
 #include <string.h>
 #include <components/log.h>
 
-#include "webnet.h"
-#include "wn_module.h"
-#include "apconfig_example.h"
 
 #include "components/log.h"
 

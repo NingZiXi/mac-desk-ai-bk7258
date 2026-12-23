@@ -71,8 +71,7 @@ static int app_netif_event_cb(void *arg, event_module_t event_module, int event_
             if(net_config_instance()->m_is_config)
             {
                 //通知ap配网模块完成，并退出
-                extern int wifi_config_ok_notify(void);
-                wifi_config_ok_notify();
+                wifi_setup_finish();
                 
                 system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_NET_CONFIG_DONE);
             }
@@ -138,7 +137,7 @@ static int net_config_start(void)
         NET_LOGI("[%s][%d] wifi info is NULL, start ap\r\n", __FUNCTION__, __LINE__);
         wifi_event_handler_deinit();
         system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_NET_NULL);
-        wificonfig_test();
+        wifi_setup_start(false);
     }
 
     return 0;
@@ -164,10 +163,12 @@ static int net_connect_ap(char *ssid, char *password, bool is_config)
     wifi_event_handler_init();
     os_snprintf(sta_config.ssid, WIFI_SSID_STR_LEN, "%s", ssid);
     os_snprintf(sta_config.password, WIFI_PASSWORD_LEN, "%s", password);
+    bk_disable_mod_printf("WDRV", 1);       // it would print the password
     BK_LOG_ON_ERR(bk_wifi_sta_set_config(&sta_config));
+    bk_disable_mod_printf("WDRV", 0);
     BK_LOG_ON_ERR(bk_wifi_sta_start());
 
-    NET_LOGI("[%s][%d] connect %s %s, is_config:%d\r\n", __FUNCTION__, __LINE__, ssid, password, is_config);
+    NET_LOGI("[%s][%d] connect %s, is_config:%d\r\n", __FUNCTION__, __LINE__, ssid, is_config);
     if(!is_config)
     {
         net_module->m_is_config = false;

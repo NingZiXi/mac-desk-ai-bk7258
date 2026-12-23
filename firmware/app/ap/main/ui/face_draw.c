@@ -1173,24 +1173,23 @@ static void _sleep(int n)                   // quiet screen saver
     _cut(85, 7, 16, 16, 5, CELL_BG);
 }
 
-static void _off(int n)                     // the lead has come apart
+static void _off(int n)                     // no network: it looks for a signal, ring by ring, and finds none
 {
-    static const uint8_t spark[4][2] = {{56, 92}, {52, 95}, {60, 95}, {56, 111}};
-    int k = n % 20, t = k < 4;
-    _eyes(13, 16, 0, 5);
+    static const char *const wifi[8] = {"..ccccccc..", ".c.......c.", "c..bbbbb..c", "..b.....b..", "....aaa....",
+                                        "...a...a...", ".....a.....", ".....a....."};
+    int k = n % 40, lit = k < 24 ? k / 8 : 2;
+    _eyes(13, 16, k < 24 ? (k / 8 - 1) * 3 : 0, 5);
     _smile(18, MY, -1);
-    _q(0, 101, 30 + t, 3, s_ink);
-    _cut(28 + t, 95, 14, 15, 3, s_ink);
-    _q(42 + t, 98, 5, 2, s_ink);
-    _q(42 + t, 105, 5, 2, s_ink);
-    _q(84 - t, 101, 31, 3, s_ink);
-    _cut(70 - t, 95, 15, 15, 3, s_ink);
-    _q(68 - t, 98, 5, 2, CELL_BG);
-    _q(68 - t, 105, 5, 2, CELL_BG);
-    _q(70 - t, 98, 3, 2, CELL_BG);
-    _q(70 - t, 105, 3, 2, CELL_BG);
-    for (int i = 0; i < 4 && k < 4; i++) {
-        _q(spark[i][0], spark[i][1], 2, 3, CELL_RED);
+    for (int j = 0; j < 8; j++) {
+        for (int i = 0; i < 11; i++) {
+            if (wifi[j][i] != '.' && wifi[j][i] - 'a' <= lit) {
+                _q(46 + i * 2, 93 + j * 2, 2, 2, s_ink);
+            }
+        }
+    }
+    for (int i = 0; i < 5 && k >= 24; i++) {
+        _q(71 + i * 2, 101 + i * 2, 2, 2, CELL_RED);
+        _q(79 - i * 2, 101 + i * 2, 2, 2, CELL_RED);
     }
 }
 

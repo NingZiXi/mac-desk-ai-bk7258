@@ -4,7 +4,7 @@
 #include "bk_private/bk_init.h"
 #include <components/system.h>
 #include <os/os.h>
-#include "apconfig_example.h"
+#include "wifi_setup.h"
 #include "common.h"
 
 #define SYS_DATA_WIFI_INFO             "wifi_info"

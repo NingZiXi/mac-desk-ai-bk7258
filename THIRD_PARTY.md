@@ -7,7 +7,6 @@
 | 内容 | 位置 | 来源 | 许可证 |
 | ---- | ---- | ---- | ---- |
 | 小智方案（固件的底子） | `firmware/app/`，除下面单列的和我们新增的文件 | [bekencorp/smp_ai_xiaozhi](https://gitee.com/bekencorp/smp_ai_xiaozhi) `projects/xiaozhi`，commit b2a3182e | Apache-2.0，见 [LICENSE-APACHE](firmware/app/LICENSE-APACHE)；我们改了哪些见 [firmware/README.md](firmware/README.md) |
-| webnet（配网网页的服务器） | `firmware/app/ap/main/ap_config/` | RT-Thread，随小智方案而来 | **GPL-2.0**，或向 RT-Thread 购买商业授权，见目录内 LICENSE |
 | Eclipse Paho MQTT Embedded C | `firmware/app/ap/components/paho-mqtt/` | Eclipse / IBM，随小智方案而来 | EPL-1.0 / EDL-1.0，见目录内 LICENSE |
 | KWS 唤醒词（闭源） | `firmware/app/ap/components/bk_kws/bk7258/libkws_model.a` | 博通，随小智方案而来 | 没有源码；使用需要向博通购买授权码 |
 | TensorFlow Lite Micro（预编译） | `firmware/app/ap/components/bk_kws/bk7258/libtensorflow-microlite.a` | 随小智方案而来 | Apache-2.0 |
@@ -22,7 +21,7 @@
 
 ### 发布编译好的固件之前
 
-webnet 是 GPL-2.0，和上面的闭源库、Apache-2.0 代码链接在同一个固件里，许可证互相冲突。源码可以各按各的许可证放在一起，但在把 webnet 换掉（或取得商业授权）之前，**不要发布编译好的固件**。
+闭源的 `libkws_model.a` 和 `libhmac.a` 来自博通公开的仓库，但那里没有单独写明能否再分发。发布编译好的固件前，请先向博通确认。
 
 ## 硬件
 
@@ -35,4 +34,4 @@ Macintosh 和苹果标志是 Apple Inc. 的商标。本项目是个人致敬作�
 
 ---
 
-**English summary.** Our licences cover only our own work. The firmware is derived from Beken's smp_ai_xiaozhi (Apache-2.0) and also contains RT-Thread webnet (GPL-2.0), Eclipse Paho MQTT (EPL-1.0/EDL-1.0), closed-source Beken libraries (wake word, HMAC) and glyphs from Noto Sans SC (OFL-1.1). Because GPL-2.0 code is linked with closed libraries, do not distribute firmware binaries until webnet has been replaced. Macintosh and the Apple logo are trademarks of Apple Inc.; this project is not affiliated with Apple.
+**English summary.** Our licences cover only our own work. The firmware is derived from Beken's smp_ai_xiaozhi (Apache-2.0) and also contains Eclipse Paho MQTT (EPL-1.0/EDL-1.0), closed-source Beken libraries (wake word, HMAC) and glyphs from Noto Sans SC (OFL-1.1). Ask Beken about redistribution of the closed libraries before you publish firmware binaries. Macintosh and the Apple logo are trademarks of Apple Inc.; this project is not affiliated with Apple.

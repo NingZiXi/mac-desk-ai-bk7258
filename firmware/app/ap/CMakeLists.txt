@@ -6,7 +6,6 @@ set(incs
     ./main/system_manager
     ./main/env
     ./main/net_config
-    ./main/ap_config/inc
     ./main/dialog
     ./main/ota
     ./main/protocols
@@ -28,22 +27,9 @@ set(srcs
     ./main/dialog/dialog_module.c
     ./main/ui/lcd_qspi_co5300.c
 
-    ./main/ap_config/src/apconfig_example.c
-    ./main/ap_config/src/webnet.c
-    ./main/ap_config/src/wn_mimetype.c
-    ./main/ap_config/src/wn_module.c
-    ./main/ap_config/src/wn_request.c
-    ./main/ap_config/src/wn_session.c
-    ./main/ap_config/src/wn_utils.c
-    ./main/ap_config/module/wn_module_asp.c
-    ./main/ap_config/module/wn_module_auth.c
-    ./main/ap_config/module/wn_module_cgi.c
-    ./main/ap_config/module/wn_module_index.c
-    ./main/ap_config/module/wn_module_alias.c
-    ./main/ap_config/module/wn_module_log.c
-    ./main/ap_config/module/wn_module_upload.c
-    ./main/ap_config/module/wn_module_ssi.c
-    ./main/ap_config/module/wn_module_dav.c
+    ./main/net_config/wifi_setup.c
+    ./main/net_config/setup_http.c
+    ./main/net_config/setup_page.c
 )
 
 set(priv_req 

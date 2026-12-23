@@ -59,9 +59,8 @@ static const char *const s_moon[] = {"...###..", "..##....", ".##.....", ".##...
                                      "...###..", NULL};
 static const char *const s_star[] = {"..#..", "..#..", "#####", "..#..", "..#..", NULL};
 static const char *const s_z[] = {"#####", "...#.", "..#..", ".#...", "#####", NULL};
-static const char *const s_plug[] = {".............#...#..", ".............#...#..", "...........#########",
-                                     "...........#########", "...........#########", "............#######.",
-                                     ".............#####..", "...............#....", NULL};
+static const char *const s_rings[] = {"..ccccccc..", ".c.......c.", "c..bbbbb..c", "..b.....b..", "....aaa....",
+                                      "...a...a...", ".....a.....", ".....a.....", NULL};   // Wi-Fi, from the inside a, b, c
 
 // ---- text ----
 
@@ -1119,32 +1118,31 @@ static void _asleep(float fn)
     }
 }
 
-static void _off(float fn)                  // the plug has fallen out, it tries to reach the socket
+static void _off(float fn)                  // no network: it looks for a signal, ring by ring, and finds none
 {
-    int n = (int)fn;
-    float t = fmodf(fn, 30), reach = t < 16 ? _ease(t / 14) : 1 - _ease((t - 16) / 5);
+    int n = (int)fn, k = n % 40, lit = k < 24 ? k / 8 : 2;
+    float t = fmodf(fn, 40), reach = t < 26 ? _ease(t / 10) : 1 - _ease((t - 26) / 6);
     actor_t a = _new(2);
-    float x, y, py = 100 - 30 * reach;
 
-    a.eye = t > 14 && t < 21 ? EYE_POKED_L : EYE_CROSS;
-    a.mouth = MOUTH_FROWN;
+    a.eye = k < 24 ? (_blink(n) ? EYE_SHUT : EYE_OPEN) : EYE_CROSS;
+    a.mouth = k < 24 ? MOUTH_FLAT : MOUTH_FROWN;
     a.blush = false;
-    a.gy = 1;
-    a.rot = .09f * reach;
+    a.gx = 3 * reach;
+    a.gy = 1 - 3 * reach;
+    a.rot = .08f * reach;
     _squash(&a, .06f * (1 - reach));
     _actor(&a, n);
     _desk(&a, n, 0, MOUSE_X, MOUSE_Y);
-    _cham(182, 38, 40, 20, INK);
-    _cham(184, 40, 36, 16, BG);
-    _r(203, 44, 2, 8, INK);
-    _r(211, 44, 2, 8, INK);
-    _place(&a, 45, 40, &x, &y);
-    _rope(x, y, 205, py + 14, 26, 2, INK);
-    _icon(s_plug, 176, py, INK, 2);
-    if (t > 13 && t < 17) {
-        for (int i = 0; i < 5; i++) {
-            _line2(207 + (i - 2) * 6, 64 - (i % 2) * 3, 207 + (i - 2) * 9, 60 + (i % 2) * 6, 2, RED);
+    for (int j = 0; s_rings[j]; j++) {
+        for (int i = 0; s_rings[j][i]; i++) {
+            if (s_rings[j][i] != '.') {
+                _r(176 + i * 4, 38 + j * 4, 4, 4, s_rings[j][i] - 'a' <= lit ? INK : CELL_DIM);
+            }
         }
+    }
+    for (int i = 0; i < 5 && k >= 24; i++) {
+        _r(206 + i * 3, 60 + i * 3, 3, 3, RED);
+        _r(218 - i * 3, 60 + i * 3, 3, 3, RED);
     }
 }
 
