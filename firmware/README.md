@@ -45,9 +45,9 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
   - `ap/config/bk7258_ap/config`：关掉摄像头、SD 卡、USB、电机；`CONFIG_QSPI_LINE_MODE=4`（默认 1 只接通 SIO0，颜色会整体偏黄偏亮）
   - 屏幕（鱼鹰光电 AM200Q460460，CO5300，460×460，带 CST820 触摸 0x15）：
     - `ap/main/ui/lcd_qspi_co5300.c`：屏幕驱动，QSPI1、40 MHz、RGB565，横向偏移 10 列
-    - `ap/main/cli/cli_app_lcd.c`：调试命令。`ap_cmd lcd bars` 显示彩条；`lcdnet`、`lcdctl`、`lcdbb`、`lcdpin` 查线路，它们会把 QSPI 引脚改成普通 GPIO，跑完要重启才能再用 `lcd`
-    - 现状：彩条显示正确。首块板不亮是虚焊：模组 27 脚到 R35 的 SCK，以及 J3 的 5~8 脚一带。`lcdnet` 里 SCK、SIO0~3 插上屏幕后应到几千，只有一两百就是没接通
-    - `ap/main/ui/display_module.c`、`app_ui_status.c`：LVGL 状态页（状态、动态条、用户说的话、回答），每 40 ms 读一次 `system_manager` 的状态。界面运行时执行 `ap_cmd lcd bars` 等会先关掉界面，重启恢复。初始化前先把屏断电 500 ms、信号线全拉低：否则重启后屏没断干净电，能收数据但整屏发灰
+    - `ap/main/cli/cli_app_lcd.c`：测试命令，都在界面运行时用，单独输入 `ap_cmd lcd` 看列表。查屏幕接线的命令（`lcd bars`、`lcdnet`、`lcdctl`、`lcdbb`、`lcdpin`、`lcdgram`）已删，新板子不亮时从 git 取回：`git show 5f6ac77:firmware/app/ap/main/cli/cli_app_lcd.c`
+    - 首块板不亮是虚焊：模组 27 脚到 R35 的 SCK，以及 J3 的 5~8 脚一带。取回的 `lcdnet` 里 SCK、SIO0~3 插上屏幕后应到几千，只有一两百就是没接通
+    - `ap/main/ui/display_module.c`、`app_ui_status.c`：LVGL 状态页（状态、动态条、用户说的话、回答），每 40 ms 读一次 `system_manager` 的状态。初始化前先把屏断电 500 ms、信号线全拉低：否则重启后屏没断干净电，能收数据但整屏发灰
     - 两套皮肤，默认大表情。手指按住屏幕不动 3 秒（或按住顶部触摸键 3 秒，目前停用），在大表情和小 Mac 之间切换，断电后记得（easyflash 里的 `ui_skin`）。命令 `ap_cmd lcd skin face|mac|text`，`text` 是旧的文字页
     - 小 Mac 皮肤：`mac_draw.c/.h`，230×230 格，不依赖板子。
         - 机身是一个小图，每帧按姿势（表情、歪头、压扁拉长、长腿、软盘吐舌头、屏幕进水、墨镜）画一次，再旋转缩放贴到画面上
@@ -69,9 +69,9 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
     - 回答的气泡：`ap/main/ui/speech.c`，一次回答的几句接着写，字跟着声音出来。服务器只告诉每句何时开始，所以按"0.5 秒 + 每字 0.11 秒"估计，再用每句的实际用时校准。`python out/ui/test/speech_check.py` 用串口日志里的真实回答检验；上板测 `ap_cmd lcd talk`
     - 屏幕上的时间按服务器给的时区（480 分钟，中国时间）显示
     - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
-    - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms。`ap_cmd lcd speed` 复测（会关掉界面，跑完重启）
+    - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms
     - 屏幕同步：TE（P9，60 Hz）下降沿后 2 ms 内才开始送一帧，否则等下一次，这样扫描线不会扫到写了一半的画面。做法是链接时用 `--wrap` 包住 SDK 的 `bk_lcd_qspi_frame_display`（见 `lcd_qspi_co5300.c`），LVGL 界面和动画都生效；收不到 TE 时 40 ms 后照常送。日志里的 `SYNC` 行是统计
-    - 查屏：`ap_cmd lcd dump` 加 `scripts/fb_dump.py` 导出内存里的画面；`ap_cmd lcdgram` 读回屏幕显存和状态（跑完要重启），`PREG 0f` 应为 c0，是 00 就说明屏自检没过；`scripts/bf.sh` 一次完成编译、烧录、发命令
+    - 查屏：`ap_cmd lcd dump` 加 `scripts/fb_dump.py` 导出内存里的画面；整屏发灰时，用取回的 `lcdgram` 读屏幕状态，`PREG 0f` 应为 c0，是 00 就说明屏自检没过；`scripts/bf.sh` 一次完成编译、烧录、发命令
     - `ap/main/ui/touch_cst820.c`：触摸，硬件 I2C1 轮询。没用 SDK 的触摸框架：它的模拟 I2C 默认占 P5/P8（屏幕引脚），而且只认芯片 ID 0xB6（这块是 0xB7）。I2C 引脚由 `usr_gpio_cfg.h` 的表决定，驱动自己不配
     - `ap/main/ui/font_cn_28.c`：由 `scripts/gen_font.py` 生成（Noto Sans SC，GB2312 一级字加常用字，约 700 KB）；字库没有的字和表情会跳过不显示
   - `build.sh` 会把 `app/` 同步到 WSL 的 `~/armino/smp_ai_xiaozhi/projects/mac` 再编译
@@ -106,6 +106,10 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
 包只有校验和，没有签名，下载走普通 HTTP，所以不要用不可信的网络。
 
 触摸和 IMU 必须用 `sense/i2c_bus.c` 读写，不要直接调 `bk_i2c_memory_read()`：它超时也返回成功，之后中断还会往调用者的缓冲区里写。擦闪存时一次读取要 20 到 60 ms，原来的 20 ms 超时会踩坏 LVGL 任务的栈，升级一开始就死机。
+
+## 死机后的处理
+
+死机后约 5 秒自动恢复，串口只留寄存器和各任务的调用栈（`boards/crash.c`）。SDK 默认会先把全部内存打到串口，要 6 分半。查疑难问题需要完整内存时，把 `ap/config/bk7258_ap/config` 里的 `CONFIG_MEMDUMP_ALL` 改回 `y`。测试：`ap_cmd exception dabort`。
 
 ## 引脚分配
 

@@ -19,6 +19,7 @@ set(srcs
     ./main/ipc/app_ipc.c
     ./main/fs/app_vfs.c
     ./main/boards/boards.c
+    ./main/boards/crash.c
     ./main/system_manager/system_manager.c
     ./main/env/env_module.c
     ./main/net_config/net_config.c
@@ -136,4 +137,6 @@ armino_component_register(SRCS "${srcs}" INCLUDE_DIRS "${incs}" PRIV_REQUIRES "$
 
 # Frames start in step with the panel's TE signal, see lcd_qspi_co5300.c
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=bk_lcd_qspi_frame_display")
+# A crash restarts at once instead of printing all memory, see crash.c
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=bk_psram_heap_dump_data" "-Wl,--wrap=os_dump_memory_stats")
 
