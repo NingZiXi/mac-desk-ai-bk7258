@@ -1,0 +1,414 @@
+<title>BK7258 充放电电源图解</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: EDA-sheet feel — schematic canvas on a faint grid, live readout rail beside it, threshold rulers below */
+:root{
+  --bg:#f3f5f8; --sheet:#ffffff; --grid:#e3e8ef; --ink:#1b2433; --muted:#5f6b7d; --line:#c9d1dc;
+  --vbus:#d9861c; --bat:#1f9d55; --sys:#2563c9; --v33:#7b4fd6; --bad:#d23b3b; --off:#b4bdca;
+  --chip:#eef1f6; --accent:#2563c9;
+  --f-body:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f141c; --sheet:#151c27; --grid:#1f2835; --ink:#e4e9f1; --muted:#9aa6b8; --line:#2f3a4a;
+  --vbus:#f0a23c; --bat:#38c172; --sys:#5b93f0; --v33:#a585f5; --bad:#f06262; --off:#4a5566;
+  --chip:#1e2633; --accent:#5b93f0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141c; --sheet:#151c27; --grid:#1f2835; --ink:#e4e9f1; --muted:#9aa6b8; --line:#2f3a4a;
+  --vbus:#f0a23c; --bat:#38c172; --sys:#5b93f0; --v33:#a585f5; --bad:#f06262; --off:#4a5566;
+  --chip:#1e2633; --accent:#5b93f0; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1280px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+h1{font-size:26px;font-weight:900;margin:0;text-wrap:balance;letter-spacing:.01em}
+h2{font-size:17px;font-weight:700;margin:0 0 10px}
+.lead{color:var(--muted);margin:4px 0 0;max-width:70ch}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:16px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+.scen{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.scen button,.tog{font:inherit;font-size:13.5px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer}
+.scen button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.scen button:focus-visible,.tog:focus-visible,input:focus-visible,.cmp:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.canvas{overflow-x:auto;border-radius:8px;background-color:var(--sheet);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:20px 20px;border:1px solid var(--line)}
+.canvas svg{display:block;width:100%;min-width:760px;height:auto}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 20px;margin-top:14px}
+.ctrl label{display:flex;justify-content:space-between;font-size:13.5px;color:var(--muted)}
+.ctrl output{font-family:var(--f-mono);color:var(--ink);font-weight:600}
+.ctrl input[type=range]{width:100%;accent-color:var(--accent)}
+.tg{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tog[aria-pressed="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.tog.warn[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff}
+/* readouts */
+.rails{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:14px}
+.rails .nm{font-family:var(--f-mono);font-weight:600}
+.rails .v{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+.rails .bar{height:6px;background:var(--chip);border-radius:3px;overflow:hidden}
+.rails .bar span{display:block;height:100%;border-radius:3px;transition:width .3s}
+.chips{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.chip{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:6px 10px;border-radius:6px;background:var(--chip);border-left:4px solid var(--off)}
+.chip b{font-weight:500;color:var(--muted)}
+.chip.ok{border-left-color:var(--bat)} .chip.on{border-left-color:var(--sys)} .chip.warn{border-left-color:var(--vbus)} .chip.bad{border-left-color:var(--bad)}
+.chip.bad span{color:var(--bad);font-weight:700}
+.story{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14.5px}
+.story li.bad{color:var(--bad);font-weight:500}
+/* svg */
+.w{fill:none;stroke:var(--off);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transition:stroke .3s}
+.w.c-vbus{stroke:var(--vbus)} .w.c-bat{stroke:var(--bat)} .w.c-sys{stroke:var(--sys)} .w.c-v33{stroke:var(--v33)} .w.c-bad{stroke:var(--bad)}
+.w.flow{stroke-dasharray:10 8;animation:flow 0.9s linear infinite}
+.w.flow.rev{animation-direction:reverse}
+.w.gate{stroke-width:2;stroke-dasharray:4 4}
+@keyframes flow{to{stroke-dashoffset:-18}}
+@media (prefers-reduced-motion:reduce){.w.flow{animation:none;stroke-dasharray:none}}
+.cmp{cursor:pointer}
+.cmp rect.box{fill:var(--sheet);stroke:var(--ink);stroke-width:1.6;rx:6;transition:stroke .2s,fill .2s}
+.cmp:hover rect.box,.cmp.sel rect.box{stroke:var(--accent);stroke-width:2.6}
+.cmp.dead rect.box{fill:color-mix(in srgb,var(--bad) 14%,var(--sheet));stroke:var(--bad)}
+.cmp.trip rect.box{stroke:var(--bad);stroke-width:2.6}
+.t{fill:var(--ink);font-family:var(--f-body);font-size:14px;font-weight:700}
+.ts{fill:var(--muted);font-family:var(--f-body);font-size:11.5px}
+.tm{fill:var(--ink);font-family:var(--f-mono);font-size:12px;font-weight:600}
+.lbl{font-family:var(--f-mono);font-size:13px;font-weight:600}
+.dot{fill:var(--ink)}
+.gnd{stroke:var(--muted);stroke-width:2;fill:none}
+.led{stroke:var(--line);stroke-width:1.5;fill:var(--chip);transition:fill .3s}
+/* detail + rulers */
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media (max-width:980px){.lower{grid-template-columns:minmax(0,1fr)}}
+.detail h3{margin:0;font-size:18px}
+.detail .pn{font-family:var(--f-mono);color:var(--muted);font-size:13px}
+.detail dl{display:grid;grid-template-columns:7em 1fr;gap:6px 12px;margin:12px 0 0;font-size:14.5px}
+.detail dt{color:var(--muted)}
+.detail dd{margin:0}
+.hint{font-size:13px;color:var(--muted);margin:0 0 8px}
+.ruler svg{width:100%;min-width:560px;height:auto;display:block}
+.ruler .sc{overflow-x:auto}
+.rt{fill:var(--muted);font-family:var(--f-body);font-size:11px}
+.rv{fill:var(--ink);font-family:var(--f-mono);font-size:11px;font-weight:600}
+.paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.paths div{padding:12px 14px;border-radius:8px;background:var(--chip);font-size:14px}
+.paths b{display:block;margin-bottom:4px}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>BK7258 充放电电源图解</h1>
+    <p class="lead">麦金塔桌面AI伙伴的整个电源部分：USB 怎么进来、电池怎么充、系统在 USB 和电池之间怎么切换、各级保护在什么时候动作。点上面的场景，或者拖下面的滑块，看电流怎么走；点图里任意器件，看它的作用。</p>
+    <div class="legend">
+      <span><i style="background:var(--vbus)"></i>USB 5V（VBUS_IN / VBUS）</span>
+      <span><i style="background:var(--bat)"></i>电池（VBAT）</span>
+      <span><i style="background:var(--sys)"></i>系统电源（VSYS）</span>
+      <span><i style="background:var(--v33)"></i>3.3V 稳压</span>
+      <span><i style="background:var(--bad)"></i>异常 / 危险</span>
+      <span><i style="background:var(--off)"></i>没电</span>
+    </div>
+  </header>
+
+  <section class="main">
+    <div class="panel">
+      <div class="scen" id="scen" role="group" aria-label="预设场景"></div>
+      <div class="canvas">
+        <svg id="sch" viewBox="0 0 1080 590" role="img" aria-label="电源拓扑图">
+          <!-- wires -->
+          <path id="s_usb" class="w" d="M126 120 H160"/>
+          <path id="s_f1" class="w" d="M212 120 H300"/>
+          <path id="s_tvs" class="w" d="M260 120 V165"/>
+          <path id="s_out" class="w" d="M420 120 H480"/>
+          <path id="s_det" class="w" d="M480 120 V62"/>
+          <path id="s_tp" class="w" d="M480 120 V230"/>
+          <path id="s_d3a" class="w" d="M480 120 H545"/>
+          <path id="s_d3b" class="w" d="M595 120 H650"/>
+          <path id="s_sw" class="w" d="M650 120 H690"/>
+          <path id="s_vsys" class="w" d="M760 120 H820"/>
+          <path id="s_rail" class="w" d="M820 120 V360"/>
+          <path id="s_l1" class="w" d="M820 120 H860"/>
+          <path id="s_l2" class="w" d="M820 240 H860"/>
+          <path id="s_l3" class="w" d="M820 360 H860"/>
+          <path id="s_o1" class="w" d="M970 120 H990"/>
+          <path id="s_o2" class="w" d="M970 240 H990"/>
+          <path id="s_o3" class="w" d="M970 360 H990"/>
+          <path id="s_chg" class="w" d="M480 290 V380"/>
+          <path id="s_batp" class="w" d="M330 380 H480"/>
+          <path id="s_bq" class="w" d="M480 380 H650 V326"/>
+          <path id="s_q2" class="w" d="M650 270 V120"/>
+          <path id="s_adc" class="w" d="M480 380 V450"/>
+          <path id="s_neg" class="w" d="M275 415 V455"/>
+          <path id="s_gnd" class="w" d="M275 525 V552"/>
+          <path id="s_gate" class="w gate" d="M610 298 H570 V175 H480"/>
+          <circle class="dot" cx="480" cy="120" r="4.5"/><circle class="dot" cx="650" cy="120" r="4.5"/>
+          <circle class="dot" cx="820" cy="120" r="4.5"/><circle class="dot" cx="820" cy="240" r="4.5"/>
+          <circle class="dot" cx="480" cy="380" r="4.5"/><circle class="dot" cx="260" cy="120" r="4.5"/>
+          <circle class="dot" cx="480" cy="175" r="3.5"/>
+          <!-- net labels -->
+          <text class="lbl" x="226" y="108" fill="var(--vbus)">VBUS_IN</text>
+          <text class="lbl" x="432" y="108" fill="var(--vbus)">VBUS</text>
+          <text class="lbl" x="772" y="108" fill="var(--sys)">VSYS</text>
+          <text class="lbl" x="400" y="372" fill="var(--bat)">VBAT</text>
+          <text class="lbl" x="283" y="442" fill="var(--muted)">BAT_N</text>
+          <text class="ts" x="578" y="214">栅极接 VBUS</text>
+          <text class="ts" x="578" y="230">R8 下拉到地</text>
+          <!-- ground symbols -->
+          <path class="gnd" d="M248 210 H272 M252 216 H268 M256 222 H264"/>
+          <path class="gnd" d="M263 552 H287 M267 558 H283 M271 564 H279"/>
+          <text class="ts" x="295" y="562">系统 GND</text>
+
+          <!-- components -->
+          <g class="cmp" data-id="J1" tabindex="0"><rect class="box" x="30" y="92" width="96" height="56"/><text class="t" x="42" y="116">J1 USB-C</text><text class="ts" x="42" y="135">充电口</text></g>
+          <g class="cmp" data-id="F1" tabindex="0"><rect class="box" x="160" y="106" width="52" height="28"/><text class="t" x="174" y="125">F1</text><text class="ts" x="158" y="152">保险丝 1.1A</text></g>
+          <g class="cmp" data-id="D1" tabindex="0"><rect class="box" x="246" y="165" width="28" height="38"/><text class="t" x="249" y="189" style="font-size:12px">D1</text><text class="ts" x="282" y="188">TVS 钳位</text></g>
+          <g class="cmp" data-id="U8" tabindex="0"><rect class="box" x="300" y="90" width="120" height="60"/><text class="t" x="312" y="114">U8 过压保护</text><text class="ts" x="312" y="134">SK62606D8-ADJ</text></g>
+          <g class="cmp" data-id="DET" tabindex="0"><rect class="box" x="425" y="30" width="110" height="32"/><text class="ts" x="436" y="51" style="fill:var(--ink)">VBUS 检测 → P28</text></g>
+          <g class="cmp" data-id="D3" tabindex="0"><rect class="box" x="545" y="106" width="50" height="28"/><text class="t" x="555" y="125" style="font-size:13px">D3</text><text class="ts" x="540" y="152">肖特基 SS34</text></g>
+          <g class="cmp" data-id="SW1" tabindex="0"><rect class="box" x="690" y="98" width="70" height="44"/><text class="t" x="700" y="118" style="font-size:13px">SW1</text><text class="ts" id="swtxt" x="700" y="135">总开关</text></g>
+          <g class="cmp" data-id="U7" tabindex="0"><rect class="box" x="860" y="95" width="110" height="50"/><text class="t" x="870" y="116" style="font-size:13px">U7 降压 DCDC</text><text class="ts" x="870" y="134">TLV62569</text></g>
+          <g class="cmp" data-id="Q7" tabindex="0"><rect class="box" x="860" y="215" width="110" height="50"/><text class="t" x="870" y="236" style="font-size:13px">Q7 屏幕开关</text><text class="ts" x="870" y="254">固件 LCD_PWR_EN</text></g>
+          <g class="cmp" data-id="FB2" tabindex="0"><rect class="box" x="860" y="335" width="110" height="50"/><text class="t" x="870" y="356" style="font-size:13px">FB2 磁珠</text><text class="ts" x="870" y="374">给功放滤波</text></g>
+          <text class="lbl" x="996" y="118" fill="var(--v33)">3V3</text><text class="ts" x="996" y="134">主控 · 逻辑</text>
+          <text class="lbl" x="996" y="238" fill="var(--sys)">屏幕</text><text class="ts" x="996" y="254">VBAT ≥3.3V</text>
+          <text class="lbl" x="996" y="358" fill="var(--sys)">功放</text><text class="ts" x="996" y="374">HT6872</text>
+          <g class="cmp" data-id="U2" tabindex="0"><rect class="box" x="420" y="230" width="120" height="60"/><text class="t" x="432" y="254">U2 充电芯片</text><text class="ts" x="432" y="274">TP4056 · 500mA</text></g>
+          <circle id="ledC" class="led" cx="556" cy="246" r="6"/><text class="ts" x="567" y="250">充电中</text>
+          <circle id="ledD" class="led" cx="556" cy="274" r="6"/><text class="ts" x="567" y="278">已充满</text>
+          <g class="cmp" data-id="J2" tabindex="0"><rect class="box" x="220" y="345" width="110" height="70"/>
+            <path d="M240 368 V392 M250 374 V386 M260 368 V392 M270 374 V386" stroke="var(--ink)" stroke-width="2"/>
+            <text class="t" x="280" y="376" style="font-size:13px">J2</text><text class="ts" x="280" y="393">锂电池</text>
+            <text class="tm" id="batv" x="232" y="408">3.70V</text></g>
+          <g class="cmp" data-id="PROT" tabindex="0"><rect class="box" x="195" y="455" width="160" height="70"/><text class="t" x="207" y="479" style="font-size:13px">U3 DW01A + Q1</text><text class="ts" x="207" y="497">FS8205A 电池保护</text><text class="ts" id="prottxt" x="207" y="515">正常</text></g>
+          <g class="cmp" data-id="Q2" tabindex="0"><rect class="box" x="610" y="270" width="80" height="56"/><text class="t" x="620" y="292" style="font-size:13px">Q2 PMOS</text><text class="ts" id="q2txt" x="620" y="311">关断</text></g>
+          <g class="cmp" data-id="ADC" tabindex="0"><rect class="box" x="420" y="450" width="120" height="40"/><text class="ts" x="430" y="475" style="fill:var(--ink)">Q3 + 分压 → P25</text></g>
+          <text class="ts" x="160" y="76">USB 输入防护</text>
+          <text class="ts" x="560" y="560">点击任意器件查看说明</text>
+        </svg>
+      </div>
+      <div class="ctrls">
+        <div class="ctrl"><label for="usbV">USB 输入电压 <output id="usbVo">5.00 V</output></label><input type="range" id="usbV" min="0" max="12" step="0.05" value="5"></div>
+        <div class="ctrl"><label for="batV">电池电压 <output id="batVo">3.70 V</output></label><input type="range" id="batV" min="2.0" max="4.35" step="0.01" value="3.7"></div>
+        <div class="ctrl tg">
+          <button class="tog" id="tUsb" aria-pressed="true">USB 已插入</button>
+          <button class="tog" id="tSw" aria-pressed="true">SW1 开机</button>
+          <button class="tog warn" id="tNoU8" aria-pressed="false">对比：去掉 U8</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel" aria-live="polite">
+      <h2>各路电压</h2>
+      <div class="rails" id="rails"></div>
+      <div class="chips" id="chips"></div>
+      <h2 style="margin-top:18px">现在发生了什么</h2>
+      <ol class="story" id="story"></ol>
+    </aside>
+  </section>
+
+  <section class="lower">
+    <div class="panel detail" id="detail"></div>
+    <div class="panel ruler">
+      <h2>电压阈值标尺</h2>
+      <p class="hint">竖线是当前值，跟着上面的滑块走。</p>
+      <div class="sc"><svg id="rulerBat" viewBox="0 0 620 150"></svg></div>
+      <div class="sc" style="margin-top:8px"><svg id="rulerUsb" viewBox="0 0 620 150"></svg></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>三条供电路径，一句话记住</h2>
+    <div class="paths">
+      <div><b style="color:var(--vbus)">① 插 USB：USB 同时干两件事</b>VBUS 一路进 TP4056 给电池充电，另一路经 D3 → SW1 → VSYS 给整机供电。Q2 栅极被 VBUS 顶高，电池不放电。</div>
+      <div><b style="color:var(--bat)">② 拔 USB：电池自动接管</b>VBUS 掉到 0，R8 把 Q2 栅极拉到地，Q2 导通，电池经 Q2 → SW1 → VSYS 供电。不需要软件参与，但切换前有几十毫秒走 Q2 体二极管，VSYS 会短暂偏低，待实测。</div>
+      <div><b style="color:var(--sys)">③ SW1 只管系统，不管充电</b>SW1 串在 VSYS 前面。关机时 TP4056 照样充电，因为充电那一路在 SW1 之前就分出去了。</div>
+      <div><b style="color:var(--bad)">两层保护各管一头</b>U8 守住 USB 入口，电压超过约 5.8V 就断开（持续误接最高 20V）；DW01A + FS8205A 守住电池负极，管过充、过放和短路。</div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const S={usb:true,usbV:5.0,sw:true,batV:3.7,noU8:false,sel:'U8'};
+const SCEN=[
+  {k:'chg',n:'插 USB · 开机 · 充电中',s:{usb:true,usbV:5,sw:true,batV:3.7,noU8:false}},
+  {k:'off',n:'插 USB · 关机充电',s:{usb:true,usbV:5,sw:false,batV:3.7,noU8:false}},
+  {k:'bat',n:'拔掉 USB · 电池供电',s:{usb:false,usbV:5,sw:true,batV:3.9,noU8:false}},
+  {k:'full',n:'已充满',s:{usb:true,usbV:5,sw:true,batV:4.2,noU8:false}},
+  {k:'low',n:'电池快没电',s:{usb:false,usbV:5,sw:true,batV:3.38,noU8:false}},
+  {k:'od',n:'电池过放保护',s:{usb:false,usbV:5,sw:true,batV:2.3,noU8:false}},
+  {k:'ov',n:'坏充电器输出 9V',s:{usb:true,usbV:9,sw:true,batV:3.8,noU8:false}},
+  {k:'ovx',n:'对比：没有 U8 时 9V',s:{usb:true,usbV:9,sw:true,batV:3.8,noU8:true}},
+];
+const INFO={
+  J1:{t:'J1 USB-C 充电口',p:'TYPE-C-31-M-12（韩荣 C165948）',role:'外部 5V 从这里进来。CC1/CC2 各接 5.1kΩ 下拉，告诉充电器“我是设备，只要 5V”，所以正常充电器不会给高压。',key:'D+/D- 经 D2 ESD 保护后接 CH340N，做烧录和日志串口。',miss:'没有 5.1kΩ 下拉，C 口充电器可能根本不输出电。'},
+  F1:{t:'F1 自恢复保险丝',p:'SMD1206P110TF（瑞隆源 C20801）',role:'电流过大时发热变成高阻，把输入电流限住；冷却后自动恢复。',key:'保持电流 1.1A（50℃ 降到 0.80A，60℃ 降到 0.72A），最高电压只有 6V。边充边用的电流可能超过降额后的值，待实测。',miss:'后级短路时，USB 线和充电器会一直灌大电流。'},
+  D1:{t:'D1 TVS 浪涌钳位管',p:'SMBJ20A（捷捷微 C356758）',role:'吸收插拔和静电带来的短时尖峰，把电压钳住。',key:'击穿电压最低 22.2V，钳位 32.4V，低于 U8 的 36V 耐压。故意选得比 20V 高：6~20V 的持续故障交给 U8 断开，D1 不导通，F1 就不用承受超过 6V 的电压。',miss:'插拔时的尖峰会直接打到 U8 上。原来的 SMBJ5.0A 在 9V 故障时会持续导通，把 F1 推到 6V 额定电压以上。'},
+  U8:{t:'U8 USB 过压保护开关',p:'SK62606D8-ADJ（洺太 C22365827）',role:'串在 VBUS_IN 和 VBUS 之间的电子开关。输入电压正常时导通，超过阈值 50ns 内断开，后面整条 VBUS 失电。',key:'R52 = 365kΩ、R53 = 100kΩ（0.1% 薄膜），阈值 1.25V×(1+R52/R53) ≈ 5.81V，计入误差为 5.62~6.00V。耐压 36V，持续 2A，导通电阻约 90mΩ。上电有 15ms 延时和软启动。保护效果待实测。',miss:'坏充电器的 7~9V 会经 D3 直接打到 U7（最大 6V）上把它烧掉。点“对比：没有 U8 时 9V”看看。'},
+  DET:{t:'VBUS 插入检测',p:'R15 = 100kΩ / R16 = 56kΩ',role:'把 VBUS 按 56/156 分压后送到模组 P28 的 ADC，固件据此知道 USB 有没有插着。',key:'5V 时约 1.79V，在 ADC 0~2.4V 量程内。',miss:'固件无法区分是在充电还是在用电池，没法显示充电图标。'},
+  D3:{t:'D3 肖特基二极管',p:'SS34',role:'插 USB 时，让 VBUS 经它给系统供电；拔 USB 时，防止电池电流倒灌回 VBUS。',key:'压降约 0.3~0.5V，所以插 USB 时 VSYS 约 4.6V。',miss:'没有它，电池会经 VBUS 倒灌到 USB 口和 TP4056 的输入端。'},
+  Q2:{t:'Q2 电池路径开关（P 沟道 MOS）',p:'AO3401A',role:'电池到系统的开关。栅极接 VBUS：插 USB 时栅极为 5V，比电池高，Q2 关断；拔 USB 后 R8（10kΩ）把栅极拉到地，Q2 导通。',key:'切换由硬件完成，但不是无缝的：VBUS 上有 11µF 电容，栅极要放电一段时间，期间电池先经 Q2 的体二极管供电，VSYS 低 0.6~0.7V。R8 从 100kΩ 改成 10kΩ 后，这段过渡从约 0.3 秒缩短到几十毫秒，待实测。完全导通后压降只有几十毫伏。',miss:'换成二极管也能用，但每次电池供电都要白白损失约 0.4V，续航变短。'},
+  SW1:{t:'SW1 总开关',p:'MSK12C02 拨动开关',role:'只断开 VSYS，也就是只关整机。',key:'它在 USB 和电池两路汇合之后，在充电支路之后，所以关机状态下插 USB 照样能充电。',miss:'—'},
+  U7:{t:'U7 3.3V 降压 DCDC',p:'TLV62569DBVR（TI）',role:'把 VSYS（3.0~4.6V）降到 3.32V，给 BK7258 模组、屏幕逻辑和触摸、CH340N、LED 和上拉电阻供电。',key:'输入 2.5~5.5V，绝对最大 6V。电池低于约 3.4V 后进入 100% 占空比，3V3 跟着电池一起往下掉；低于约 2.4V 欠压关断。',miss:'—'},
+  Q7:{t:'Q7 屏幕供电开关',p:'AO3401A + Q8 2N7002',role:'固件拉高 LCD_PWR_EN 后才给屏幕 VBAT 上电，栅极 RC 做软启动。',key:'屏幕 VBAT 直接取自 VSYS，规格下限 3.3V。所以固件关机阈值建议设在 3.45~3.5V，留出余量。',miss:'屏幕会一直耗电，关不掉。'},
+  FB2:{t:'FB2 功放电源磁珠',p:'BLM18PG121SN1D',role:'把 VSYS 滤一下再给 HT6872 功放，减少功放的大电流毛刺窜到其他电路。',key:'PA_EN 硬件下拉，上电默认关断功放。',miss:'喇叭响的时候，噪声可能窜进麦克风和射频。'},
+  U2:{t:'U2 锂电池充电芯片',p:'TP4056-42-ESOP8（南京拓微）',role:'线性充电：先涓流、再恒流、最后恒压 4.2V，电流降到 1/10 时停止。',key:'R3 = 2.4kΩ，恒流约 500mA；电池低于 2.9V 时涓流约 50mA。CHRG 和 STDBY 两个状态脚接模组 P24、P42，低电平有效。电池 3.7V 时芯片损耗约 0.65W，要靠底部焊盘散热。',miss:'—'},
+  J2:{t:'J2 锂电池接口',p:'PH-2AWD（博穆精密 PH2.0）',role:'单节锂电池，3.0~4.2V。1 脚正极（VBAT），2 脚负极（BAT_N）。',key:'BAT_N 不是地。它要经过 Q1 才连到系统 GND，铺铜时不能把两者短在一起。接电池前先量一下插头线序。',miss:'—'},
+  PROT:{t:'电池保护：U3 DW01A + Q1 FS8205A',p:'DW01A（检测）+ FS8205A（两颗背靠背 N-MOS）',role:'DW01A 盯着电池电压和电流，发现异常就关断 FS8205A 里对应方向的 MOS。只保护电池本身。',key:'过充约 4.3V 断开充电；过放约 2.4V 断开放电（回到约 3.0V 恢复）；过流按 MOS 压降判断，约 3A 量级。两颗 MOS 背靠背，充电和放电可以分别关断。',miss:'TP4056 失控会把电池过充，电池被放到 2V 以下会损坏，电池端短路没有任何东西能断开。'},
+  ADC:{t:'电池电压采样',p:'Q3 AO3401A + Q4 2N7002 + R12/R13 100kΩ',role:'固件拉高 BAT_ADC_EN 时 Q3 导通，电池按 1/2 分压送到 P25 的 ADC。',key:'满电 4.2V 时 ADC 脚约 2.1V。不采样时分压电阻断开，没有静态耗电。使能后等 20~25ms 再读。',miss:'分压电阻常接的话，关机时电池也会被慢慢放掉。'},
+};
+const f2=v=>v.toFixed(2);
+function compute(s){
+  const r={};
+  r.vbusIn=s.usb?s.usbV:0;
+  const hasU8=!s.noU8;
+  r.tvs=r.vbusIn>22.2;
+  r.ovp=hasU8&&r.vbusIn>5.81;
+  r.u8on=hasU8&&r.vbusIn>=2.8&&!r.ovp;
+  r.vbus=hasU8?(r.u8on?r.vbusIn-0.05:0):r.vbusIn;
+  const b=s.batV; r.b=b;
+  r.dwOD=b<2.4; r.dwOC=b>4.3;
+  r.tpDead=r.vbus>8;
+  r.chgOn=r.vbus>=4.0&&!r.tpDead&&!r.dwOC;
+  r.chg=!r.chgOn?'off':(b>=4.2?'full':(b<2.9?'trickle':'cc'));
+  r.ichg={off:0,full:0,trickle:50,cc:500}[r.chg];
+  r.q2on=(b-r.vbus)>1.0&&!r.dwOD;
+  const fu=r.vbus>0?r.vbus-0.35:0, fb=r.q2on?b-0.05:0;
+  r.path=Math.max(fu,fb,0);
+  r.src=r.path<=0?'none':(fu>=fb?'usb':'bat');
+  r.vsys=s.sw?r.path:0;
+  if(r.vsys>6){r.u7='dead';r.v33=NaN}
+  else if(r.vsys>5.5){r.u7='over';r.v33=3.32}
+  else if(r.vsys>=3.42){r.u7='reg';r.v33=3.32}
+  else if(r.vsys>=2.45){r.u7='track';r.v33=Math.max(0,r.vsys-0.1)}
+  else {r.u7='off';r.v33=0}
+  r.lcd=r.vsys<=0?'off':(r.vsys>6.5?'dead':(r.vsys>=3.3?'ok':'low'));
+  r.adc=b/2; r.det=r.vbus*56/156;
+  return r;
+}
+function setW(id,on,color,rev){const e=$(id);e.setAttribute('class','w'+(id==='s_gate'?' gate':'')+(color?' c-'+color:'')+(on?' flow':'')+(rev?' rev':''))}
+function render(){
+  const r=compute(S);
+  // wires
+  const inBad=r.vbusIn>(S.noU8?6:6.0);
+  const inC=r.vbusIn>0?(inBad?'bad':'vbus'):null, inF=r.vbusIn>0&&(r.vbus>0||r.tvs);
+  setW('s_usb',inF,inC); setW('s_f1',inF,inC);
+  setW('s_tvs',r.tvs,r.tvs?'bad':null);
+  const vbC=r.vbus>0?(r.vbus>6?'bad':'vbus'):null;
+  setW('s_out',r.vbus>0,vbC); setW('s_det',false,vbC);
+  setW('s_tp',r.vbus>0&&(r.chg==='cc'||r.chg==='trickle'),vbC);
+  const d3=r.vbus>0&&r.src==='usb';
+  setW('s_d3a',d3&&S.sw,d3?vbC:null); setW('s_d3b',d3&&S.sw,d3?vbC:null);
+  const pc=r.src==='usb'?vbC:(r.src==='bat'?'bat':null);
+  setW('s_sw',S.sw&&r.path>0,pc);
+  const sc=r.vsys>0?(r.vsys>6?'bad':'sys'):null;
+  ['s_vsys','s_rail','s_l1','s_l2','s_l3','s_o2','s_o3'].forEach(i=>setW(i,r.vsys>0,sc));
+  setW('s_o1',r.v33>0||isNaN(r.v33),isNaN(r.v33)?'bad':(r.v33>0?'v33':null));
+  const charging=r.chg==='cc'||r.chg==='trickle';
+  setW('s_chg',charging,charging?'bat':null);
+  const dis=r.q2on&&S.sw&&r.src==='bat';
+  setW('s_batp',charging||dis,(charging||dis||!r.dwOD)?'bat':null,charging);
+  setW('s_bq',dis,dis||r.q2on?'bat':null); setW('s_q2',dis,dis?'bat':null);
+  setW('s_adc',false,'bat'); setW('s_neg',charging||dis,charging||dis?'bat':null,charging);
+  setW('s_gnd',charging||dis,charging||dis?'bat':null,charging);
+  setW('s_gate',false,r.vbus>0?'vbus':null);
+  // component states
+  document.querySelectorAll('.cmp').forEach(g=>{g.classList.toggle('sel',g.dataset.id===S.sel);g.classList.remove('dead','trip')});
+  const cm=id=>document.querySelector('.cmp[data-id="'+id+'"]');
+  if(r.ovp)cm('U8').classList.add('trip');
+  if(S.noU8)cm('U8').style.opacity=.25; else cm('U8').style.opacity=1;
+  if(r.u7==='dead')cm('U7').classList.add('dead');
+  if(r.tpDead)cm('U2').classList.add('dead');
+  if(r.tvs)cm('D1').classList.add('dead');
+  if(r.dwOD||r.dwOC)cm('PROT').classList.add('trip');
+  $('q2txt').textContent=r.q2on?'导通':'关断';
+  $('swtxt').textContent=S.sw?'开机':'关机';
+  $('batv').textContent=f2(S.batV)+'V';
+  $('prottxt').textContent=r.dwOD?'过放：已断开放电':(r.dwOC?'过充：已断开充电':'正常');
+  $('ledC').style.fill=charging?'var(--bad)':'var(--chip)';
+  $('ledD').style.fill=r.chg==='full'?'var(--bat)':'var(--chip)';
+  // rails
+  const rails=[['VBUS_IN',r.vbusIn,12,inBad?'bad':'vbus'],['VBUS',r.vbus,12,r.vbus>6?'bad':'vbus'],['VBAT',r.b,4.4,'bat'],['VSYS',r.vsys,6,r.vsys>6?'bad':'sys'],['3V3',isNaN(r.v33)?0:r.v33,3.6,'v33']];
+  $('rails').innerHTML=rails.map(([n,v,m,c])=>`<span class="nm" style="color:var(--${c})">${n}</span><span class="bar"><span style="width:${Math.min(100,v/m*100)}%;background:var(--${c})"></span></span><span class="v">${n==='3V3'&&isNaN(r.v33)?'损坏?':f2(v)+' V'}</span>`).join('');
+  // chips
+  const ch=[];
+  ch.push(S.noU8?['U8 过压保护','不存在（对比模式）','bad']:(r.ovp?['U8 过压保护','已断开','warn']:(r.u8on?['U8 过压保护','导通','ok']:['U8 过压保护','无输入',''])));
+  ch.push(r.tpDead?['TP4056','输入超过 8V，可能损坏','bad']:({off:['TP4056','不充电',''],cc:['TP4056','恒流充电 500mA','on'],trickle:['TP4056','涓流充电 50mA','warn'],full:['TP4056','已充满，停止','ok']})[r.chg]);
+  ch.push(['Q2 电池开关',r.q2on?'导通（电池供电）':'关断',r.q2on?'ok':'']);
+  ch.push(r.dwOD?['电池保护','过放，已断开放电','bad']:(r.dwOC?['电池保护','过充，已断开充电','bad']:['电池保护','正常','ok']));
+  ch.push(({dead:['U7 3.3V','输入超过 6V，可能损坏','bad'],over:['U7 3.3V','输入超出 5.5V 推荐范围','warn'],reg:['U7 3.3V','稳压 3.32V','ok'],track:['U7 3.3V','100% 占空比，跟随电池','warn'],off:['U7 3.3V','关断','']})[r.u7]);
+  ch.push(({off:['屏幕供电','无电',''],ok:['屏幕供电','正常','ok'],low:['屏幕供电','低于 3.3V 下限','bad'],dead:['屏幕供电','超压','bad']})[r.lcd]);
+  if(r.src==='bat'&&S.sw)ch.push(r.b<3.45?['固件','应立即关机','bad']:(r.b<3.5?['固件','接近关机阈值','warn']:['固件','正常运行','ok']));
+  ch.push(['ADC 读数',`BAT_ADC ${f2(r.adc)}V · VBUS_DET ${f2(r.det)}V`,'']);
+  $('chips').innerHTML=ch.map(([a,b,c])=>`<div class="chip ${c}"><b>${a}</b><span>${b}</span></div>`).join('');
+  // story
+  const st=[];
+  if(!S.usb) st.push(['没插 USB，VBUS = 0V。','']);
+  else if(S.noU8){
+    st.push([`没有 U8，USB 的 ${f2(r.vbusIn)}V 直接就是 VBUS。`,r.vbusIn>6?'bad':'']);
+    if(r.vbusIn>22.2) st.push(['D1 被击穿，持续大电流流过 D1 和 F1，F1 动作后两端电压超过它 6V 的额定值。','bad']);
+    if(r.vsys>6) st.push([`经 D3 后 VSYS ≈ ${f2(r.vsys)}V，超过 U7 的 6V 绝对最大值，U7 可能烧坏，3V3 上的主控跟着遭殃。`,'bad']);
+    if(r.tpDead) st.push(['TP4056 输入超过 8V 绝对最大值。','bad']);
+  } else if(r.ovp){
+    st.push([`U8 检测到 VBUS_IN = ${f2(r.vbusIn)}V，超过约 5.8V 阈值（5.62~6.00V），50ns 内断开，U8 内部 500Ω 把 VBUS 放电到 0V。`,'']);
+    if(!r.tvs) st.push(['D1（SMBJ20A）在 22V 以下不导通，F1 上没有电流，也不承受电压。','']);
+  } else if(r.vbusIn>0&&r.vbusIn<2.8) st.push(['USB 电压太低，U8 欠压锁定，不导通。','']);
+  else st.push([`USB 电源经 F1、U8 进入 VBUS（约 ${f2(r.vbus)}V）。`,'']);
+  if(r.vbus>0&&!r.q2on) st.push(['Q2 栅极接在 VBUS 上，栅极电压比电池高，Q2 关断，电池不向系统放电。','']);
+  if(r.q2on) st.push([`VBUS 为 0，R8 把 Q2 栅极拉到地，Q2 导通，电池（${f2(r.b)}V）经 Q2 接到 SW1。刚断开 USB 的几十毫秒里栅极还没放完电，电池先经体二极管供电，VSYS 会短暂低 0.6~0.7V。`,'']);
+  if(r.chg==='cc') st.push(['TP4056 以约 500mA 恒流给电池充电，CHRG 脚拉低，P24 读到“充电中”。','']);
+  if(r.chg==='trickle') st.push(['电池低于 2.9V，TP4056 先用约 50mA 涓流把电池“唤醒”，到 2.9V 后转恒流。','']);
+  if(r.chg==='full') st.push(['电池到 4.2V、充电电流降到 50mA 以下，TP4056 停止充电，STDBY 拉低，P42 读到“已充满”。降到约 4.05V 会重新开始充。','']);
+  if(!S.sw) st.push(['SW1 断开，VSYS 没电，整机关机。'+(r.chg==='cc'||r.chg==='trickle'?'充电不受影响，因为充电支路在 SW1 之前就分出去了。':''),'']);
+  else if(r.src==='usb') st.push([`整机由 USB 经 D3 供电，VSYS ≈ ${f2(r.vsys)}V（扣掉 D3 约 0.35V 压降）。`,r.vsys>6?'bad':'']);
+  else if(r.src==='bat') st.push([`整机由电池经 Q2 供电，VSYS ≈ ${f2(r.vsys)}V。`,'']);
+  else st.push(['没有任何电源能送到 VSYS，整机断电。','']);
+  if(S.sw&&r.u7==='track') st.push([`VSYS 低于约 3.4V，U7 进入 100% 占空比，3V3 跟着降到约 ${f2(r.v33)}V，主控工作开始不稳。`,'bad']);
+  if(S.sw&&r.lcd==='low') st.push(['VSYS 低于 3.3V，屏幕 VBAT 已经低于规格下限，可能花屏或黑屏。','bad']);
+  if(S.sw&&r.src==='bat'&&r.b<3.5&&!r.dwOD) st.push(['固件应在电池约 3.45~3.5V 时提示并关机，别等硬件保护动作。','']);
+  if(r.dwOD) st.push(['电池低于约 2.4V，DW01A 关断 FS8205A 的放电管，电池不再放电，保护电芯。插上 USB 就能重新充电。','bad']);
+  if(r.dwOC) st.push(['电池超过约 4.3V，DW01A 关断充电管，这是 TP4056 之外的第二道防过充。','bad']);
+  $('story').innerHTML=st.map(([t,c])=>`<li class="${c}">${t}</li>`).join('');
+  // controls
+  $('usbV').value=S.usbV; $('batV').value=S.batV;
+  $('usbVo').textContent=f2(S.usbV)+' V'; $('batVo').textContent=f2(S.batV)+' V';
+  $('tUsb').setAttribute('aria-pressed',S.usb); $('tUsb').textContent=S.usb?'USB 已插入':'USB 已拔出';
+  $('tSw').setAttribute('aria-pressed',S.sw); $('tSw').textContent=S.sw?'SW1 开机':'SW1 关机';
+  $('tNoU8').setAttribute('aria-pressed',S.noU8);
+  document.querySelectorAll('#scen button').forEach(b=>{const sc=SCEN.find(x=>x.k===b.dataset.k).s;b.setAttribute('aria-pressed',Object.keys(sc).every(k=>S[k]===sc[k]))});
+  renderDetail(); renderRulers(r);
+}
+function renderDetail(){
+  const d=INFO[S.sel];
+  $('detail').innerHTML=`<p class="hint">器件说明 · 在图上点其他器件切换</p><h3>${d.t}</h3><div class="pn">${d.p}</div><dl><dt>它做什么</dt><dd>${d.role}</dd><dt>关键参数</dt><dd>${d.key}</dd>${d.miss&&d.miss!=='—'?`<dt>没有它会怎样</dt><dd>${d.miss}</dd>`:''}</dl>`;
+}
+function ruler(svg,min,max,val,unit,marks,bands,title,col){
+  const L=20,R=600,X=v=>L+(v-min)/(max-min)*(R-L);
+  let h=`<text class="rv" x="${L}" y="16">${title}</text><line x1="${L}" y1="60" x2="${R}" y2="60" stroke="var(--line)" stroke-width="2"/>`;
+  bands.forEach(([a,b,c,t])=>{h+=`<rect x="${X(a)}" y="52" width="${X(b)-X(a)}" height="16" fill="var(--${c})" opacity=".25"/><text class="rt" x="${(X(a)+X(b))/2}" y="44" text-anchor="middle">${t}</text>`});
+  marks.forEach(([v,t,row],i)=>{const y=row?118:92;h+=`<line x1="${X(v)}" y1="60" x2="${X(v)}" y2="${y-11}" stroke="var(--muted)" stroke-width="1"/><text class="rv" x="${X(v)}" y="${y}" text-anchor="middle">${v}</text><text class="rt" x="${X(v)}" y="${y+13}" text-anchor="middle">${t}</text>`});
+  const xv=X(Math.min(max,Math.max(min,val)));
+  h+=`<line x1="${xv}" y1="26" x2="${xv}" y2="72" stroke="var(--${col})" stroke-width="3"/><circle cx="${xv}" cy="60" r="6" fill="var(--${col})"/><text class="rv" x="${xv}" y="${24}" text-anchor="${xv>R-60?'end':(xv<L+60?'start':'middle')}" fill="var(--${col})" style="fill:var(--${col})">${f2(val)}${unit}</text>`;
+  svg.innerHTML=h;
+}
+function renderRulers(r){
+  ruler($('rulerBat'),2.0,4.4,S.batV,'V',
+    [[2.4,'过放断开',0],[2.9,'涓流→恒流',1],[3.3,'屏幕下限',0],[3.5,'固件关机',1],[4.05,'重新充电',0],[4.2,'充满',1],[4.3,'过充断开',0]],
+    [[3.0,4.2,'bat','正常工作区'],[3.42,3.5,'vbus','']],'电池电压','bat');
+  ruler($('rulerUsb'),0,12,S.usb?S.usbV:0,'V',
+    [[2.8,'U8 欠压',0],[5.81,'U8 断开',1],[6.35,'U7 超限*',0],[8,'TP4056 最大',1],[11,'D1 22.2V 才击穿 →',0]],
+    [[4.75,5.5,'bat','USB-C 5V'],[5.62,6.0,'vbus','U8 阈值区间']],'USB 输入电压　*无 U8 时，VBUS 到这个值 U7 就超过 6V','vbus');
+}
+// events
+$('scen').innerHTML=SCEN.map(s=>`<button data-k="${s.k}" aria-pressed="false">${s.n}</button>`).join('');
+$('scen').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;Object.assign(S,SCEN.find(x=>x.k===b.dataset.k).s);render()});
+$('usbV').addEventListener('input',e=>{S.usbV=+e.target.value;if(S.usbV>0)S.usb=true;render()});
+$('batV').addEventListener('input',e=>{S.batV=+e.target.value;render()});
+$('tUsb').addEventListener('click',()=>{S.usb=!S.usb;render()});
+$('tSw').addEventListener('click',()=>{S.sw=!S.sw;render()});
+$('tNoU8').addEventListener('click',()=>{S.noU8=!S.noU8;render()});
+document.querySelectorAll('.cmp').forEach(g=>{
+  const go=()=>{S.sel=g.dataset.id;render()};
+  g.addEventListener('click',go);
+  g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}});
+});
+render();
+</script>

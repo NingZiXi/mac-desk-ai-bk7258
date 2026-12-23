@@ -1,0 +1,2 @@
+# keep every file byte for byte: build scripts need LF, some SDK files are CRLF
+* -text

@@ -1,0 +1,99 @@
+# 固件
+
+开发中。本目录以 [MIT](LICENSE) 授权。
+
+基于立创·开源 BK7258 模组的 SDK，开发环境与烧录方法见[立创 BK7258 文档](https://wiki.lckfb.com/zh-hans/bk7258md/basic/programming-environment-setup.html)。
+
+## 编译环境（WSL）
+
+软件基于博通官方的小智方案 [bekencorp/smp_ai_xiaozhi](https://gitee.com/bekencorp/smp_ai_xiaozhi)（`projects/xiaozhi`），配合 Armino SMP SDK [bk_avdk_smp](https://github.com/bekencorp/bk_avdk_smp)。两者必须用同一个版本标签，目前用 `release/v3.1.1.9`。
+
+在 Windows 的 WSL Ubuntu（24.04 实测）里编译：
+
+```powershell
+wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/wsl_setup.sh
+```
+
+```powershell
+wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build.sh
+```
+
+- `wsl_setup.sh` 只需运行一次。它会：
+  - 安装 make、cmake、ninja。
+  - 安装 SDK 指定的 ARM GCC 10.3-2021.10，装到 `/opt`。
+  - 把 SDK 和小智工程拉到 `~/armino`。
+  - 建 Python 虚拟环境。Ubuntu 24.04 的 Python 3.12 没有 distutils，所以额外装了 setuptools，并且锁定 `click<8.2`。
+- `build.sh` 负责编译，加 `clean` 参数可以全量重编。
+  - 编译结果复制到 `firmware/out/`，这个目录不进仓库。
+  - 完整日志在 WSL 里的 `~/armino/build.log`。
+- 产物：
+
+  | 文件 | 烧录位置 | 说明 |
+  | ---- | ---- | ---- |
+  | `all-app.bin` | 0x0 | 整包固件 |
+  | `bk_0x6f9000.bin` | `0x6f9000` | 提示音文件系统 |
+  | `app_pack.rbl` | — | OTA 升级包，不用烧录 |
+
+- 我们的工程在 `app/`，从官方 `projects/xiaozhi`（commit b2a3182e，Apache-2.0，见 `app/LICENSE-APACHE`）复制后改板级：
+  - `ap/main/common/common.h`：功放使能 P41（模组 38 脚），按键 P43（模组 34 脚，低有效）+ 触摸 P23（高有效），都映射为“对话”，按键长按重新配网；去掉官方板的 LDO 控制脚
+  - `ap/config/bk7258_ap/usr_gpio_cfg.h`：按本板重写 GPIO 表（官方表把 P14~P18 配成了 SD 卡口）
+  - 音频（本板只有一个麦克风 MIC1，MIC2 两脚悬空；麦克风是 ZTS6117，-42 dBV）：
+    - `ap/main/dialog/dialog_module.c`：AEC 用软件回采（官方的硬件回采要 MIC2 接喇叭当参考）；关掉本地 VAD，聆听时连续上传，由服务器判断说话；初始化后强制设麦克风增益（模拟 0x0f 最大、数字 0x39 = +12 dB），因为初始化后会被改成 0x10/0x1f
+    - `ap/components/bk_app_audio/bk_app_audio.c`：降噪级别 7→2、DRC 开到最大；上传 Opus 改语音模式 32 kbps；新增 `bk_app_audio_set_mic_gain()`。模拟增益寄存器只用低 4 位（0~0x0f 逐级增大；0x10/0x20 等于 0；0x3f 实测信号不比 0x0f 大、只是直流偏移更大，所以用 0x0f）。官方 xiaozhi 默认是模拟 0、数字 0x2d（0 dB）
+    - `ap/main/system_manager/system_manager.c`：播放结束、进入聆听时关闭功放（D 类功放开着会把噪声串进麦克风）
+    - 现状：靠近麦克风说话能准确识别，正常距离偏弱，待查。已核对 EDA：原理图连接、PCB 走线、封装引脚、顶部进音都正确。关回声消除扫增益时，手机 30 cm 外播放与安静时几乎分不出，但那次测试的播放音量和时段没确认。下一步：手机贴着外壳孔、再贴着裸板麦克风各播 1 分半，看 0x0f 档 rms 能否到几千；不能的话用示波器看 C36 两端，或怀疑麦克风拆焊受热损坏。先不要换麦克风
+  - `ap/config/bk7258_ap/config`：关掉摄像头、SD 卡、USB、电机；`CONFIG_QSPI_LINE_MODE=4`（默认 1 只接通 SIO0，颜色会整体偏黄偏亮）
+  - 屏幕（鱼鹰光电 AM200Q460460，CO5300，460×460，带 CST820 触摸 0x15）：
+    - `ap/main/ui/lcd_qspi_co5300.c`：屏幕驱动，QSPI1、40 MHz、RGB565，横向偏移 10 列
+    - `ap/main/cli/cli_app_lcd.c`：调试命令。`ap_cmd lcd bars` 显示彩条；`lcdnet`、`lcdctl`、`lcdbb`、`lcdpin` 查线路，它们会把 QSPI 引脚改成普通 GPIO，跑完要重启才能再用 `lcd`
+    - 现状：彩条显示正确。首块板不亮是虚焊：模组 27 脚到 R35 的 SCK，以及 J3 的 5~8 脚一带。`lcdnet` 里 SCK、SIO0~3 插上屏幕后应到几千，只有一两百就是没接通
+    - `ap/main/ui/display_module.c`、`app_ui_status.c`：LVGL 状态页（状态、动态条、用户说的话、回答），每 40 ms 读一次 `system_manager` 的状态。界面运行时执行 `ap_cmd lcd bars` 等会先关掉界面，重启恢复。初始化前先把屏断电 500 ms、信号线全拉低：否则重启后屏没断干净电，能收数据但整屏发灰
+    - 两套皮肤，默认大表情。手指按住屏幕不动 3 秒（或按住顶部触摸键 3 秒，目前停用），在大表情和小 Mac 之间切换，断电后记得（easyflash 里的 `ui_skin`）。命令 `ap_cmd lcd skin face|mac|text`，`text` 是旧的文字页
+    - 小 Mac 皮肤：`mac_draw.c/.h`，230×230 格，不依赖板子。
+        - 机身是一个小图，每帧按姿势（表情、歪头、压扁拉长、长腿、软盘吐舌头、屏幕进水、墨镜）画一次，再旋转缩放贴到画面上
+        - 机身倾斜、拉伸时边缘用过渡色（`_stamp`、`mac_rgb`），不然慢慢晃动时各行先后跳格，看着像撕裂；待机和表情按真实时间算姿势，约 30 帧/秒。画面只重写有变化的行（`_blit`）
+        - 待机时轮流演 8 个小动作；待机 20 秒后开始演 14 幕小剧场，每幕 9 秒，中间回桌面 5 秒，点一下跳到下一幕；10 分钟后睡着
+        - 分部位触摸：眼睛、屏幕其余部分、软驱、红心标志、机身、键盘、鼠标各有反应。说话时气泡不让位，服务器发来的情绪直接长在说话的脸上
+        - 有状态栏、说明文字和逐字显示回答的气泡。像素字库 `font_pix16.c` 由 `scripts/gen_font_pix.py` 从思源黑体生成；画面里新写的字若不在字库，加到 `scripts/font_chars.py`
+        - 改完先在电脑上看：`python out/ui/test/mac_sheet.py 图.png 列数 walk:20 idle:68 ...`，输出名用 `.gif` 就是动图；上板核对用 `python scripts/mac_check.py [名字:步数 ...]`，点阵多的画面读回很慢。测气泡用 `ap_cmd lcd say <文字>` 再 `lcd face talk`
+    - 大表情皮肤：整屏就是一张脸，设计稿和参考代码是 `out/ui/mac.html`。
+        - `face_draw.c`：22 个表情和 14 个梦的画法，115×115 格，不依赖板子。改完先在电脑上跑 `python out/ui/test/run.py`，和设计稿逐格对比；上板后用 `python scripts/face_check.py` 读回帧缓冲再比一次，合成图在 `out/faces_board.png`
+        - `app_ui_face.c`：播放、触摸反应、画面过渡。帧不经过 LVGL（SDK 直写模式每帧要多复制整屏），两块帧缓冲轮流直接送屏，30 帧/秒；画面没变就不发。显示表情时不能改 LVGL 的控件，否则 LVGL 会画到表情上面
+        - `app_ui_status.c`：设备状态和服务器情绪对应哪个表情。待机 20 秒开始做梦，10 分钟后睡着，碰一下醒来。等待配网、配网中、等待激活时仍是文字页
+        - 命令：`ap_cmd lcd face <名字|auto|none> [步数]`、`lcd emo <情绪>`、`lcd touch x y [dx ms]`（模拟手指）、`lcd cells`
+    - `ap/main/sense/`：`mic_level.c` 从唤醒词的录音里算响度，聆听波形跟着它动；`imu_qmi8658.c` 读加速度，用力晃几下会头晕；`battery.c` 每 5 秒测一次电池，没接电池（低于 2.5 V）时不显示图标，大表情只在电量不超过 15% 时显示。`ap_cmd lcd sense` 看电池和加速度，`lcd shake` 模拟摇晃
+    - 语音工具（MCP，服务器每次连接时来取列表）：`ap/main/iot/iot_desk.c`。查状态（电量、音量、亮度、皮肤、倒计时）、调亮度、换皮肤、点名表演、倒计时、番茄钟、停止。不连服务器也能试：`ap_cmd mcp list`、`ap_cmd mcp self.timer.start minutes=3 label=面条`，回复打印在日志里。`mcp_server.c` 顺便修了官方的两处：出错回复的 JSON 少一个括号，调用不存在的工具时不回复
+    - 倒计时：`ap/main/ui/countdown.c`，自己一个任务，到点每 3 秒响一次、最多 30 秒，点屏幕或开始对话就停；计时期间不做梦、不睡觉，断电或重启后不保留。提示音 `chime_mp3.c` 由 `scripts/gen_chime.py` 合成（需要 numpy 和 ffmpeg），为此打开了 `CONFIG_PLAYER_SERVICE_SUPPORT_ARRAY_STREAM`
+    - 亮度：5～100%，存在 easyflash 的 `ui_bright`，默认 80%。屏幕在传一帧时不能收命令，所以 `lcd_co5300_brightness()` 等下一帧发送前才写寄存器 0x51
+    - 屏幕上的时间按服务器给的时区（480 分钟，中国时间）显示
+    - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
+    - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms。`ap_cmd lcd speed` 复测（会关掉界面，跑完重启）
+    - 屏幕同步：TE（P9，60 Hz）下降沿后 2 ms 内才开始送一帧，否则等下一次，这样扫描线不会扫到写了一半的画面。做法是链接时用 `--wrap` 包住 SDK 的 `bk_lcd_qspi_frame_display`（见 `lcd_qspi_co5300.c`），LVGL 界面和动画都生效；收不到 TE 时 40 ms 后照常送。日志里的 `SYNC` 行是统计
+    - 查屏：`ap_cmd lcd dump` 加 `scripts/fb_dump.py` 导出内存里的画面；`ap_cmd lcdgram` 读回屏幕显存和状态（跑完要重启），`PREG 0f` 应为 c0，是 00 就说明屏自检没过；`scripts/bf.sh` 一次完成编译、烧录、发命令
+    - `ap/main/ui/touch_cst820.c`：触摸，硬件 I2C1 轮询。没用 SDK 的触摸框架：它的模拟 I2C 默认占 P5/P8（屏幕引脚），而且只认芯片 ID 0xB6（这块是 0xB7）。I2C 引脚由 `usr_gpio_cfg.h` 的表决定，驱动自己不配
+    - `ap/main/ui/font_cn_28.c`：由 `scripts/gen_font.py` 生成（Noto Sans SC，GB2312 一级字加常用字，约 700 KB）；字库没有的字和表情会跳过不显示
+  - `build.sh` 会把 `app/` 同步到 WSL 的 `~/armino/smp_ai_xiaozhi/projects/mac` 再编译
+- 官方工程按 8 MB Flash + 8 MB PSRAM（BK7258QN8868）配置，立创模组的实际容量还要确认。
+- 官方的“你好小智”唤醒词用的是博通 KWS 算法，需要另外购买授权码。没有授权码时，用按键或触摸唤醒。
+
+## 分区
+
+`app/partitions/bk7258/auto_partitions.csv`。为了放下两套中文字库，AP 程序区比官方大 340 KB（3196K），OTA 区相应缩小（2856K，升级包约 2.3 MB）。提示音、Wi-Fi 配置和射频校准的位置没变。分区表在引导程序里，所以从旧分区换过来要用 USB 烧整包，不能走 OTA。
+
+## 烧录
+
+- USB-C 接电脑，**电源开关拨到开**（CH340N 由板上 3.3 V 供电，关机时识别不到串口）
+- 用[立创网页烧录工具](https://wiki.lckfb.com/storage/html/bk7258-web-flasher/)或 BKFIL 客户端，下载波特率默认 2 Mbps；偶尔失败可降到 1.5 Mbps 或 921600
+- 看日志时串口助手请关掉 RTS
+
+## 引脚分配
+
+| 功能 | 网络 |
+| ---- | ---- |
+| 屏幕 QSPI | QSPI_SCK / QSPI_CS / QSPI_IO0~3，LCD_RST，LCD_TE，LCD_PWR_EN |
+| 屏幕触摸 | I2C1_SDA / I2C1_SCL，TP_INT，TP_RST |
+| IMU | I2C1（与触摸共用），地址 0x6A（原理图写的 0x6B 不对），IMU_INT1 |
+| 音频 | MIC1_P / MIC1_N，MICBIAS，AUD_OUT_P / AUD_OUT_N，PA_EN |
+| 其它 | KEY1，TOUCH_OUT，BAT_ADC，VBUS_DET，CHG_STAT_N，CHG_DONE_N |
+
+具体 GPIO 编号以 `hardware/main-board/main-board_schematic.pdf` 为准。

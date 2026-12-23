@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>功放排查向导 · HT6872</title>
+<style>
+  :root { --bg:#f5f4ef; --fg:#1c1c1a; --mute:#6d6c66; --bd:#e3e1d9; --card:#fff;
+          --red:#d93025; --black:#222; --ok:#2e7d32; --bad:#c62828; --warn:#b26a00; --acc:#e08a00; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body { margin:0; font:14px/1.6 "Microsoft YaHei", system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  .app { display:grid; grid-template-rows:auto 1fr; height:100vh; }
+  header { padding:12px 16px 10px; border-bottom:1px solid var(--bd); background:var(--card); }
+  header h1 { font-size:16px; margin:0 0 8px; }
+  .steps { display:flex; gap:4px; flex-wrap:wrap; }
+  .steps button { border:1px solid var(--bd); background:#fff; color:var(--mute); border-radius:14px; padding:2px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  .steps button.cur { border-color:var(--acc); color:#fff; background:var(--acc); }
+  .steps button.ok { border-color:var(--ok); color:var(--ok); }
+  .steps button.bad { border-color:var(--bad); color:var(--bad); }
+  .main { display:grid; grid-template-columns: minmax(300px, 46%) 1fr; min-height:0; }
+  .boardpane { position:relative; background:#163a20; min-height:0; }
+  .boardpane svg { width:100%; height:100%; display:block; }
+  .boardtools { position:absolute; left:8px; top:8px; display:flex; gap:6px; }
+  .boardtools button { background:rgba(255,255,255,.92); border:0; border-radius:4px; padding:3px 8px; font:inherit; font-size:12px; cursor:pointer; }
+  .orient { position:absolute; left:8px; bottom:8px; color:#e8e8e0; font-size:11px; background:rgba(0,0,0,.35); padding:2px 6px; border-radius:3px; }
+  .side { overflow:auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; }
+  .kicker { color:var(--mute); font-size:12px; }
+  .card h2 { font-size:18px; margin:2px 0 10px; }
+  .probe { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; margin:10px 0; }
+  .chip { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; color:#fff; font-weight:700; font-size:12px; }
+  .chip.r { background:var(--red); } .chip.k { background:var(--black); } .chip.m { background:#5a6b7d; }
+  .alt { color:var(--mute); font-size:12px; }
+  .expect { background:#f7f6f1; border-radius:6px; padding:8px 10px; margin:10px 0; }
+  .expect b { font-size:15px; }
+  .entry { display:flex; gap:8px; align-items:center; margin:12px 0 6px; flex-wrap:wrap; }
+  .entry input { width:120px; font:inherit; font-size:16px; padding:6px 8px; border:1px solid var(--bd); border-radius:6px; }
+  .entry .unit { color:var(--mute); }
+  .btn { font:inherit; border-radius:6px; padding:7px 14px; cursor:pointer; border:1px solid var(--bd); background:#fff; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .verdict { margin-top:10px; padding:10px 12px; border-radius:6px; display:none; }
+  .verdict.ok { display:block; background:#edf6ee; color:var(--ok); }
+  .verdict.bad { display:block; background:#fbeceb; color:var(--bad); }
+  .verdict ul { margin:6px 0 0; padding-left:18px; color:var(--fg); }
+  .nav { display:flex; justify-content:space-between; margin-top:14px; }
+  .note { font-size:12px; color:var(--mute); margin-top:8px; }
+  table.sum { width:100%; border-collapse:collapse; margin-top:8px; }
+  table.sum td, table.sum th { text-align:left; border-bottom:1px solid var(--bd); padding:5px 6px; font-size:13px; }
+  .tag { font-size:12px; padding:0 6px; border-radius:8px; }
+  .tag.ok { background:#edf6ee; color:var(--ok); } .tag.bad { background:#fbeceb; color:var(--bad); } .tag.na { background:#f0efea; color:var(--mute); }
+  /* board drawing */
+  .board { fill:#1f4d2b; }
+  .edge { stroke:#e8d9a8; stroke-width:3; } .edgelbl { fill:#e8d9a8; font-size:11px; }
+  .body { fill:none; stroke:#f2f2f2; stroke-width:1.2; opacity:.8; }
+  .body.bot { stroke:#9ec5ff; stroke-dasharray:5 4; }
+  .pad { fill:#d9b44a; transition:opacity .3s; } .pad.gnd { fill:#b8963c; } .pad.bot { fill:#7fa7e0; opacity:.5; }
+  .pnum { fill:#2a2a2a; font-size:10px; font-weight:700; text-anchor:middle; pointer-events:none; }
+  .des { fill:#fff; font-size:12px; font-weight:700; text-anchor:middle; } .des.big { font-size:15px; } .des.botlbl { fill:#9ec5ff; }
+  .ctx { fill:none; stroke:#fff; stroke-opacity:.18; } .ctxlbl { fill:#fff; fill-opacity:.35; font-size:10px; text-anchor:middle; }
+  .pin1 { fill:#fff; } .hint { fill:#e8e8e8; font-size:10px; }
+  svg.focus .pad:not(.hot) { opacity:.35; }
+  .mk-ring { fill:none; stroke-width:3; }
+  .mk-ring.r { stroke:var(--red); } .mk-ring.k { stroke:#fff; stroke-dasharray:4 3; } .mk-ring.a { stroke:#ffb74d; stroke-dasharray:3 3; stroke-width:2; }
+  .mk-pulse { fill:none; stroke:var(--red); stroke-width:2; animation:pulse 1.4s ease-out infinite; transform-box:fill-box; transform-origin:center; }
+  @keyframes pulse { from { opacity:.9; transform:scale(1); } to { opacity:0; transform:scale(2.2); } }
+  .mk-tag rect { rx:4; } .mk-tag text { font-size:11px; font-weight:700; fill:#fff; text-anchor:middle; }
+  @media (max-width: 760px) { .main { grid-template-columns:1fr; grid-template-rows: 45vh auto; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>功放排查向导 · U6 HT6872（板子正面俯视，坐标来自嘉立创 EDA）</h1>
+    <div class="steps" id="steps"></div>
+  </header>
+  <div class="main">
+    <div class="boardpane">
+      <svg id="board" viewBox="0 0 432 981" preserveAspectRatio="xMidYMid meet"><rect x="0" y="0" width="432" height="981" class="board"/>
+<line x1="9.0" y1="0" x2="9.0" y2="981" class="edge"/>
+<text x="13.0" y="975" class="edgelbl">板边</text>
+<rect x="301.0" y="666.5" width="28" height="44" class="ctx"/><text x="315.0" y="692.5" class="ctxlbl">R35</text>
+<rect x="356.8" y="666.5" width="28" height="44" class="ctx"/><text x="370.8" y="692.5" class="ctxlbl">R36</text>
+<rect x="365.8" y="482.0" width="28" height="44" class="ctx"/><text x="379.8" y="508.0" class="ctxlbl">R41</text>
+<rect x="373.0" y="320.0" width="28" height="44" class="ctx"/><text x="387.0" y="346.0" class="ctxlbl">C23</text>
+<rect x="314.5" y="320.0" width="28" height="44" class="ctx"/><text x="328.5" y="346.0" class="ctxlbl">FB1</text>
+<rect x="79.9" y="533.9" width="167.3" height="266.2" rx="3" class="body" id="b-U6"/>
+<rect x="84.9" y="729.1" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-1"><title>U6.1 PA_EN</title></rect>
+<text x="96.0" y="765.6" class="pnum">1</text>
+<rect x="129.9" y="729.1" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-2"><title>U6.2 PA_BYP</title></rect>
+<text x="141.0" y="765.6" class="pnum">2</text>
+<rect x="174.9" y="729.1" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-3"><title>U6.3 IN-</title></rect>
+<text x="186.0" y="765.6" class="pnum">3</text>
+<rect x="219.9" y="729.1" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-4"><title>U6.4 IN+</title></rect>
+<text x="231.0" y="765.6" class="pnum">4</text>
+<rect x="84.9" y="538.9" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-8"><title>U6.8 OUT-</title></rect>
+<text x="96.0" y="575.5" class="pnum">8</text>
+<rect x="129.9" y="538.9" width="22.3" height="66.1" rx="11.2" class="pad gnd" id="p-U6-7"><title>U6.7 GND</title></rect>
+<text x="141.0" y="575.5" class="pnum">7</text>
+<rect x="174.9" y="538.9" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-6"><title>U6.6 PA_VDD</title></rect>
+<text x="186.0" y="575.5" class="pnum">6</text>
+<rect x="219.9" y="538.9" width="22.3" height="66.1" rx="11.2" class="pad" id="p-U6-5"><title>U6.5 OUT+</title></rect>
+<text x="231.0" y="575.5" class="pnum">5</text>
+<text x="163.5" y="672.0" class="des big">U6</text>
+<rect x="64.2" y="822.4" width="60.7" height="29.2" rx="3" class="body" id="b-R48"/>
+<rect x="69.2" y="827.4" width="20.1" height="19.2" class="pad" id="p-R48-1"><title>R48.1 PA_EN</title></rect>
+<text x="79.2" y="840.5" class="pnum">1</text>
+<rect x="99.8" y="827.4" width="20.1" height="19.2" class="pad gnd" id="p-R48-2"><title>R48.2 GND</title></rect>
+<text x="109.8" y="840.5" class="pnum">2</text>
+<text x="94.5" y="818.4" class="des">R48</text>
+<rect x="152.6" y="816.6" width="27.7" height="58.9" rx="3" class="body" id="b-C26"/>
+<rect x="157.6" y="821.6" width="17.7" height="19.2" class="pad" id="p-C26-1"><title>C26.1 PA_BYP</title></rect>
+<text x="166.5" y="834.6" class="pnum">1</text>
+<rect x="157.6" y="851.3" width="17.7" height="19.2" class="pad gnd" id="p-C26-2"><title>C26.2 GND</title></rect>
+<text x="166.5" y="864.4" class="pnum">2</text>
+<text x="166.5" y="888.4" class="des">C26</text>
+<rect x="205.5" y="816.1" width="30.1" height="59.8" rx="3" class="body" id="b-R47"/>
+<rect x="210.5" y="851.7" width="20.1" height="19.2" class="pad" id="p-R47-1"><title>R47.1 C25→R47</title></rect>
+<text x="220.5" y="864.8" class="pnum">1</text>
+<rect x="210.5" y="821.1" width="20.1" height="19.2" class="pad" id="p-R47-2"><title>R47.2 IN-</title></rect>
+<text x="220.5" y="834.2" class="pnum">2</text>
+<text x="220.5" y="888.9" class="des">R47</text>
+<rect x="259.5" y="816.1" width="30.1" height="59.8" rx="3" class="body" id="b-R46"/>
+<rect x="264.5" y="851.7" width="20.1" height="19.2" class="pad" id="p-R46-1"><title>R46.1 C24→R46</title></rect>
+<text x="274.5" y="864.8" class="pnum">1</text>
+<rect x="264.5" y="821.1" width="20.1" height="19.2" class="pad" id="p-R46-2"><title>R46.2 IN+</title></rect>
+<text x="274.5" y="834.2" class="pnum">2</text>
+<text x="274.5" y="888.9" class="des">R46</text>
+<rect x="171.1" y="921.4" width="57.4" height="29.2" rx="3" class="body" id="b-C25"/>
+<rect x="205.8" y="926.4" width="17.7" height="19.2" class="pad" id="p-C25-1"><title>C25.1 AUD_OUT_N</title></rect>
+<text x="214.7" y="939.5" class="pnum">1</text>
+<rect x="176.1" y="926.4" width="17.7" height="19.2" class="pad" id="p-C25-2"><title>C25.2 C25→R47</title></rect>
+<text x="185.0" y="939.5" class="pnum">2</text>
+<text x="199.8" y="917.4" class="des">C25</text>
+<rect x="254.8" y="921.4" width="57.4" height="29.2" rx="3" class="body" id="b-C24"/>
+<rect x="289.5" y="926.4" width="17.7" height="19.2" class="pad" id="p-C24-1"><title>C24.1 AUD_OUT_P</title></rect>
+<text x="298.4" y="939.5" class="pnum">1</text>
+<rect x="259.8" y="926.4" width="17.7" height="19.2" class="pad" id="p-C24-2"><title>C24.2 C24→R46</title></rect>
+<text x="268.7" y="939.5" class="pnum">2</text>
+<text x="283.5" y="917.4" class="des">C24</text>
+<rect x="77.1" y="423.3" width="38.3" height="90.3" rx="3" class="body" id="b-FB4"/>
+<rect x="82.1" y="478.0" width="28.4" height="30.6" class="pad" id="p-FB4-1"><title>FB4.1 OUT-</title></rect>
+<text x="96.3" y="496.8" class="pnum">1</text>
+<rect x="82.1" y="428.3" width="28.4" height="30.6" class="pad" id="p-FB4-2"><title>FB4.2 SPK_N</title></rect>
+<text x="96.3" y="447.1" class="pnum">2</text>
+<text x="96.3" y="419.3" class="des">FB4</text>
+<rect x="144.6" y="423.3" width="38.4" height="90.3" rx="3" class="body" id="b-FB2"/>
+<rect x="149.6" y="428.3" width="28.4" height="30.6" class="pad" id="p-FB2-1"><title>FB2.1 VSYS</title></rect>
+<text x="163.8" y="447.1" class="pnum">1</text>
+<rect x="149.6" y="478.0" width="28.4" height="30.6" class="pad" id="p-FB2-2"><title>FB2.2 PA_VDD</title></rect>
+<text x="163.8" y="496.8" class="pnum">2</text>
+<text x="163.8" y="419.3" class="des">FB2</text>
+<rect x="212.1" y="423.3" width="38.4" height="90.3" rx="3" class="body" id="b-FB3"/>
+<rect x="217.1" y="478.0" width="28.4" height="30.6" class="pad" id="p-FB3-1"><title>FB3.1 OUT+</title></rect>
+<text x="231.3" y="496.8" class="pnum">1</text>
+<rect x="217.1" y="428.3" width="28.4" height="30.6" class="pad" id="p-FB3-2"><title>FB3.2 SPK_P</title></rect>
+<text x="231.3" y="447.1" class="pnum">2</text>
+<text x="231.3" y="419.3" class="des">FB3</text>
+<rect x="182.8" y="363.4" width="57.4" height="29.2" rx="3" class="body" id="b-C29"/>
+<rect x="217.5" y="368.4" width="17.7" height="19.2" class="pad" id="p-C29-1"><title>C29.1 SPK_P</title></rect>
+<text x="226.3" y="381.5" class="pnum">1</text>
+<rect x="187.8" y="368.4" width="17.7" height="19.2" class="pad gnd" id="p-C29-2"><title>C29.2 GND</title></rect>
+<text x="196.7" y="381.5" class="pnum">2</text>
+<text x="211.5" y="359.4" class="des">C29</text>
+<rect x="182.8" y="291.4" width="57.4" height="29.2" rx="3" class="body" id="b-C30"/>
+<rect x="187.8" y="296.4" width="17.7" height="19.2" class="pad" id="p-C30-1"><title>C30.1 SPK_N</title></rect>
+<text x="196.7" y="309.5" class="pnum">1</text>
+<rect x="217.5" y="296.4" width="17.7" height="19.2" class="pad gnd" id="p-C30-2"><title>C30.2 GND</title></rect>
+<text x="226.3" y="309.5" class="pnum">2</text>
+<text x="211.5" y="287.4" class="des">C30</text>
+<rect x="111.3" y="305.2" width="38.4" height="91.5" rx="3" class="body" id="b-C27"/>
+<rect x="116.3" y="359.9" width="28.4" height="31.9" class="pad" id="p-C27-1"><title>C27.1 PA_VDD</title></rect>
+<text x="130.5" y="379.3" class="pnum">1</text>
+<rect x="116.3" y="310.2" width="28.4" height="31.9" class="pad gnd" id="p-C27-2"><title>C27.2 GND</title></rect>
+<text x="130.5" y="329.7" class="pnum">2</text>
+<text x="130.5" y="301.2" class="des">C27</text>
+<rect x="49.1" y="321.6" width="27.7" height="58.9" rx="3" class="body" id="b-C28"/>
+<rect x="54.1" y="356.3" width="17.7" height="19.2" class="pad" id="p-C28-1"><title>C28.1 PA_VDD</title></rect>
+<text x="63.0" y="369.4" class="pnum">1</text>
+<rect x="54.1" y="326.6" width="17.7" height="19.2" class="pad gnd" id="p-C28-2"><title>C28.2 GND</title></rect>
+<text x="63.0" y="339.7" class="pnum">2</text>
+<text x="63.0" y="317.6" class="des">C28</text>
+<rect x="39.0" y="24.8" width="225.7" height="309.5" rx="3" class="body bot" id="b-J4"/>
+<rect x="171.1" y="145.3" width="70.8" height="24.8" class="pad bot" id="p-J4-1"><title>J4.1 SPK_P</title></rect>
+<text x="206.6" y="161.2" class="pnum">1</text>
+<rect x="171.1" y="189.5" width="70.8" height="24.8" class="pad bot" id="p-J4-2"><title>J4.2 SPK_N</title></rect>
+<text x="206.6" y="205.5" class="pnum">2</text>
+<rect x="44.0" y="254.9" width="106.3" height="74.4" class="pad bot gnd" id="p-J4-3"><title>J4.3 GND</title></rect>
+<text x="97.1" y="295.6" class="pnum">3</text>
+<rect x="44.0" y="29.8" width="106.3" height="74.4" class="pad bot gnd" id="p-J4-4"><title>J4.4 GND</title></rect>
+<text x="97.1" y="70.5" class="pnum">4</text>
+<text x="151.8" y="20.8" class="des botlbl">J4（背面）</text>
+<circle cx="72.0" cy="792.0" r="4" class="pin1"/><text x="79.0" y="796.0" class="hint">1 脚标记</text><g id="marks"></g></svg>
+      <div class="boardtools"><button id="zoomAll">看整块</button><button id="zoomStep">放大到这一步</button></div>
+      <div class="orient">左边 = 板边 · 黄 = 正面焊盘 · 蓝虚线 = 背面</div>
+    </div>
+    <div class="side"><div class="card" id="card"></div></div>
+  </div>
+</div>
+<script>
+const FULL = [0, 0, 432, 981];
+const S = [
+  { key:'prep', short:'准备', title:'准备工作', intro:true,
+    body:`<ol style="margin:0;padding-left:18px">
+      <li>喇叭插在 J4 上（在<b>背面</b>，左图下方蓝色虚线框）。</li>
+      <li>小板开关拨到开，板子上电。</li>
+      <li>万用表拨到<b>直流电压 20 V 档</b>。</li>
+      <li><b>黑表笔</b>一直接 GND：U6 第 7 脚（左图白色虚线圈）。</li>
+      <li>先对一下方向：左图中 U6 下排是 1~4 脚，左下角白点是 1 脚标记，和实物丝印对得上再开始。</li></ol>`,
+    red:[], black:'p-U6-7', focus:['p-U6-7','p-U6-1','p-U6-5','p-R48-1','p-FB3-2'] },
+  { key:'vdd', short:'① 供电', title:'功放供电 VDD', mode:'V', red:['p-U6-6'], alt:['p-C28-1'], black:'p-U6-7',
+    where:'U6 第 6 脚（上排从右数第 2 个）', altText:'不好点就点 C28 上面那个焊盘，同一个网络',
+    expect:'3.7 ~ 5 V（等于电池或 USB 供电电压）',
+    check:v=> v>3.3 ? ok('功放有电。') : bad('功放没有供电。',[
+      '量 FB2 下焊盘（VSYS）：有电但 U6-6 没电 → FB2 虚焊或开路',
+      'FB2 下焊盘也没电 → VSYS 没送过来，查电源路径',
+      '看 C27/C28 有没有短路（断电量电阻，接近 0 Ω 就是短路）']) },
+  { key:'ctrl', short:'② 使能', title:'功放使能 CTRL（PA_EN）', mode:'V', red:['p-U6-1'], alt:['p-R48-1'], black:'p-U6-7',
+    where:'U6 第 1 脚（下排最左，带白点那个）', altText:'或者 R48 左焊盘',
+    expect:'约 3.3 V（固件已把 P17 拉高）',
+    check:v=> v>2.5 ? ok('使能信号到了。') : bad('使能没到功放。',[
+      'R48 应该是 10 kΩ：如果焊成了几十欧，会把 P17 拉死在低电平',
+      '量模组 P17 到 U6-1 这根线是否连通（断电，通断档）',
+      '如果都正常，告诉我，我从软件侧再确认 P17 的输出']) },
+  { key:'byp', short:'③ 偏置', title:'内部偏置 BYPASS', mode:'V', red:['p-U6-2'], alt:['p-C26-1'], black:'p-U6-7',
+    where:'U6 第 2 脚（下排左数第 2 个）', altText:'或者 C26 上面那个焊盘',
+    expect:'约为 VDD 的一半', half:true, tol:0.6,
+    check:(v,h)=> Math.abs(v-h)<0.6 ? ok('芯片已经启动。') : bad('芯片没有正常启动。',[
+      '0 V：U6 没工作。检查 U6 方向（1 脚白点）、有没有虚焊或连锡',
+      'C26 短路也会拉成 0 V（断电量 C26 两端电阻）',
+      '前两步都正常但这里异常，U6 本身可能坏了']) },
+  { key:'out', short:'④ 输出', title:'功放输出 OUT+ / OUT-', mode:'V', pair:true,
+    red:['p-U6-5','p-U6-8'], alt:['p-FB3-1','p-FB4-1'], black:'p-U6-7',
+    where:'先量 U6 第 5 脚（上排最右），再量第 8 脚（上排最左）', altText:'或者 FB3、FB4 上面那个焊盘',
+    labels:['OUT+（5 脚）','OUT-（8 脚）'], expect:'两个都约为 VDD 的一半，相差不到 0.1 V', half:true,
+    check:(v,h,v2)=> (Math.abs(v-h)<0.6 && Math.abs(v2-h)<0.6) ? ok('输出级正常。问题更可能在输入信号或喇叭。') :
+      bad('输出级异常。',['一边是 0 V 或等于 VDD：这一路输出短路到地或电源，或者芯片坏了','检查 FB3/FB4、C29/C30 有没有焊错或连锡']) },
+  { key:'in', short:'⑤ 输入', title:'功放输入 IN- / IN+', mode:'V', pair:true,
+    red:['p-U6-3','p-U6-4'], alt:['p-R47-2','p-R46-2'], black:'p-U6-7',
+    where:'先量 U6 第 3 脚，再量第 4 脚（下排右边两个）', altText:'或者 R47、R46 上面那个焊盘',
+    labels:['IN-（3 脚）','IN+（4 脚）'], expect:'都在 VDD 的一半附近', half:true,
+    check:(v,h,v2)=> (Math.abs(v-h)<0.8 && Math.abs(v2-h)<0.8) ? ok('输入偏置正常。') :
+      bad('输入端异常。',['接近 0 V：这一路对地短路，查 R46/R47、C24/C25 有没有连锡','R46/R47 应为 20 kΩ，C24/C25 应为 470 nF，看是否焊错了料']) },
+  { key:'dac', short:'⑥ 信号源', title:'模组 DAC 输出 AUD_OUT', mode:'V', pair:true,
+    red:['p-C24-1','p-C25-1'], alt:[], black:'p-U6-7',
+    where:'先量 C24 右焊盘（AUD_OUT_P），再量 C25 右焊盘（AUD_OUT_N）', altText:'这是电容靠模组那一侧',
+    labels:['AUD_OUT_P','AUD_OUT_N'], expect:'两个都有零点几伏到一点几伏的直流电压，大致相等',
+    check:(v,h,v2)=> (v>0.3 && v2>0.3) ? ok('模组有输出偏置。') :
+      bad('模组的音频输出没有出来。',['都是 0 V：模组 15/16 脚（AUDLN/AUDLP）可能虚焊，模组在背面，需要补焊','只有一个是 0 V：那一路断线或短地']) },
+  { key:'spk', short:'⑦ 喇叭', title:'喇叭和 J4', mode:'R', red:['p-C29-1'], alt:[], black:'p-C30-1',
+    where:'<b>先断电！</b>万用表拨到电阻 200 Ω 档。红表笔点 C29 右焊盘，黑表笔点 C30 左焊盘', altText:'这两点和背面 J4 的两个脚是同一个网络，喇叭要插着',
+    expect:'约 6 ~ 9 Ω（8 Ω 喇叭）',
+    check:v=> (v>4 && v<15) ? ok('喇叭和 J4 正常。') :
+      bad(v<=4 ? '喇叭两端接近短路。' : '喇叭回路开路。',['开路：J4 虚焊、喇叭线断，或者插头没插到底','接近 0 Ω：J4 或 C29/C30 附近连锡']) },
+  { key:'sum', short:'结果', title:'结果汇总', summary:true, red:[], black:null, focus:null },
+];
+function ok(msg){ return {ok:true, msg}; }
+function bad(msg, tips){ return {ok:false, msg, tips}; }
+
+let state = {}; try { state = JSON.parse(localStorage.getItem('ampwiz')||'{}'); } catch(e) {}
+state.vals = state.vals || {}; state.res = state.res || {};
+let cur = state.cur || 0;
+const save = ()=> { try { localStorage.setItem('ampwiz', JSON.stringify({...state, cur})); } catch(e) {} };
+const svg = document.getElementById('board'), marks = document.getElementById('marks');
+
+function bbox(id){ const e=document.getElementById(id); return e ? e.getBBox() : null; }
+function animateVB(t){
+  const from = svg.viewBox.baseVal; const f=[from.x,from.y,from.width,from.height];
+  const t0=performance.now(), d=450;
+  (function step(now){ const k=Math.min(1,(now-t0)/d), e=1-Math.pow(1-k,3);
+    svg.setAttribute('viewBox', f.map((a,i)=>a+(t[i]-a)*e).join(' ')); if(k<1) requestAnimationFrame(step); })(t0);
+}
+function focusOn(ids){
+  const bs = ids.map(bbox).filter(Boolean); if(!bs.length) return animateVB(FULL);
+  let x0=Math.min(...bs.map(b=>b.x)), y0=Math.min(...bs.map(b=>b.y)), x1=Math.max(...bs.map(b=>b.x+b.width)), y1=Math.max(...bs.map(b=>b.y+b.height));
+  const pad=70; x0-=pad; y0-=pad; x1+=pad; y1+=pad;
+  let w=Math.max(x1-x0,220), h=Math.max(y1-y0,260); const cx=(x0+x1)/2, cy=(y0+y1)/2;
+  animateVB([cx-w/2, cy-h/2, w, h]);
+}
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); (parent||marks).appendChild(e); return e; }
+function mark(id, kind, label){
+  const b=bbox(id); if(!b) return; document.getElementById(id).classList.add('hot');
+  const m=5; const r=el('rect',{x:b.x-m,y:b.y-m,width:b.width+2*m,height:b.height+2*m,rx:5,class:'mk-ring '+kind});
+  if(kind==='r') el('rect',{x:b.x-m,y:b.y-m,width:b.width+2*m,height:b.height+2*m,rx:5,class:'mk-pulse'});
+  if(label){ const g=el('g',{class:'mk-tag'}); const tw=label.length*12+10, tx= kind==='k' ? b.x-m-4-tw : b.x+b.width+m+4, ty=b.y+b.height/2-9;
+    el('rect',{x:tx,y:ty,width:tw,height:18,fill: kind==='r'?'#d93025': kind==='k'?'#222':'#8a6a2a'},g);
+    el('text',{x:tx+tw/2,y:ty+13},g).textContent=label; }
+}
+function drawMarks(s){
+  marks.innerHTML=''; document.querySelectorAll('.pad.hot').forEach(p=>p.classList.remove('hot'));
+  const any = (s.red||[]).length || s.black;
+  svg.classList.toggle('focus', !!any);
+  (s.red||[]).forEach((id,i)=> mark(id,'r', s.pair ? ('红'+(i+1)) : '红'));
+  (s.alt||[]).forEach((id,i)=> mark(id,'a', s.pair ? ('备'+(i+1)) : '备选'));
+  if(s.black) mark(s.black,'k','黑');
+}
+function renderSteps(){
+  const box=document.getElementById('steps'); box.innerHTML='';
+  S.forEach((s,i)=>{ const b=document.createElement('button'); b.textContent=s.short;
+    if(i===cur) b.className='cur'; else if(state.res[s.key]) b.className = state.res[s.key].ok?'ok':'bad';
+    b.onclick=()=>go(i); box.appendChild(b); });
+}
+function vddHalf(){ const v=parseFloat(state.vals.vdd?.[0]); return isNaN(v)?null:v/2; }
+function renderCard(){
+  const s=S[cur], c=document.getElementById('card');
+  if(s.summary){ return renderSummary(c); }
+  const modeTxt = s.mode==='R' ? '电阻档（断电）' : s.mode==='V' ? '直流电压档（通电）' : '';
+  let h=`<div class="kicker">第 ${cur} / ${S.length-2} 步 ${modeTxt?'· '+modeTxt:''}</div><h2>${s.title}</h2>`;
+  if(s.intro){ h+=s.body+`<div class="nav"><span></span><button class="btn pri" id="next">开始 →</button></div>`; c.innerHTML=h; bindNav(); return; }
+  h+=`<div class="probe"><span class="chip r">红</span><div>${s.where}<div class="alt">${s.altText||''}</div></div>
+      <span class="chip k">黑</span><div>${s.mode==='R'?'见上一行':'U6 第 7 脚（GND），保持不动'}</div></div>`;
+  h+=`<div class="expect">正常值：<b>${s.expect}</b>${s.half? (vddHalf()? `<div class="alt">按你量的 VDD，一半 ≈ ${vddHalf().toFixed(2)} V</div>`:'<div class="alt">需要先完成第 1 步（VDD）</div>'):''}</div>`;
+  const vals = state.vals[s.key]||[];
+  const labels = s.pair ? s.labels : ['读数'];
+  labels.forEach((lb,i)=>{ h+=`<div class="entry"><span style="min-width:${s.pair?96:40}px">${lb}</span><input type="number" step="0.01" id="v${i}" value="${vals[i]??''}" placeholder="${s.mode==='R'?'Ω':'V'}"><span class="unit">${s.mode==='R'?'Ω':'V'}</span></div>`; });
+  h+=`<div class="verdict" id="verdict"></div>`;
+  h+=`<div class="nav"><button class="btn" id="prev">← 上一步</button><span><button class="btn" id="skip">跳过</button> <button class="btn pri" id="next">确定</button></span></div>`;
+  h+=`<div class="note">填完按回车或“确定”。异常时会给出下一步该查什么，也可以继续往下量。</div>`;
+  c.innerHTML=h; bindNav(); showVerdict(); document.getElementById('v0')?.focus();
+  c.querySelectorAll('input').forEach(inp=> inp.addEventListener('keydown', e=>{ if(e.key==='Enter') submit(); }));
+}
+function evalStep(s){
+  const v=(state.vals[s.key]||[]).map(parseFloat); if(v.some(isNaN)||!v.length) return null;
+  if(s.half && vddHalf()===null) return {ok:false,msg:'先完成第 1 步 VDD，才能判断这一步。',tips:[]};
+  return s.check(v[0], vddHalf(), v[1]);
+}
+function showVerdict(){
+  const s=S[cur], r=state.res[s.key], box=document.getElementById('verdict'); if(!box) return;
+  if(!r){ box.className='verdict'; return; }
+  box.className='verdict '+(r.ok?'ok':'bad');
+  box.innerHTML = (r.ok?'✓ ':'✗ ')+r.msg + (r.tips&&r.tips.length? '<ul>'+r.tips.map(t=>`<li>${t}</li>`).join('')+'</ul>':'');
+  const nb=document.getElementById('next'); if(nb) nb.textContent = '下一步 →';
+}
+function submit(){
+  const s=S[cur]; const n = s.pair?2:1; const vals=[];
+  for(let i=0;i<n;i++){ vals.push(document.getElementById('v'+i).value); }
+  if(vals.some(x=>x===''||isNaN(parseFloat(x)))){ const nb=document.getElementById('next');
+    if(state.res[s.key]) return go(cur+1); document.getElementById('v'+vals.findIndex(x=>x===''||isNaN(parseFloat(x)))).focus(); return; }
+  const changed = JSON.stringify(state.vals[s.key])!==JSON.stringify(vals);
+  state.vals[s.key]=vals; state.res[s.key]=evalStep(s); save(); renderSteps();
+  if(!changed) return go(cur+1);
+  showVerdict();
+}
+function bindNav(){
+  const n=document.getElementById('next'), p=document.getElementById('prev'), k=document.getElementById('skip');
+  if(n) n.onclick = ()=> S[cur].intro ? go(cur+1) : submit();
+  if(p) p.onclick = ()=> go(cur-1);
+  if(k) k.onclick = ()=> go(cur+1);
+}
+function renderSummary(c){
+  let rows='', text='功放排查结果：\n';
+  S.filter(s=>!s.intro&&!s.summary).forEach(s=>{
+    const v=state.vals[s.key], r=state.res[s.key];
+    const vt = v ? v.join(' / ')+(s.mode==='R'?' Ω':' V') : '—';
+    const tag = r ? `<span class="tag ${r.ok?'ok':'bad'}">${r.ok?'正常':'异常'}</span>` : '<span class="tag na">未测</span>';
+    rows+=`<tr><td>${s.short}</td><td>${vt}</td><td>${tag}</td><td>${r?r.msg:''}</td></tr>`;
+    text+=`${s.short} ${s.title}: ${vt} ${r?(r.ok?'正常':'异常'):'未测'}\n`;
+  });
+  const firstBad = S.find(s=>state.res[s.key] && !state.res[s.key].ok);
+  c.innerHTML = `<div class="kicker">汇总</div><h2>结果汇总</h2>
+    ${firstBad? `<div class="verdict bad" style="display:block">最先出问题的是「${firstBad.title}」：${state.res[firstBad.key].msg}<br>从这里开始修，后面几步的异常很可能是它引起的。</div>`:
+      (Object.keys(state.res).length? '<div class="verdict ok" style="display:block">量过的点都正常。</div>':'')}
+    <table class="sum"><tr><th>步骤</th><th>读数</th><th></th><th>说明</th></tr>${rows}</table>
+    <div class="nav"><button class="btn" id="prev">← 上一步</button><span><button class="btn" id="reset">清空重来</button> <button class="btn pri" id="copy">复制结果</button></span></div>
+    <div class="note" id="copied">复制后直接粘贴给 Claude。</div>`;
+  document.getElementById('prev').onclick=()=>go(cur-1);
+  document.getElementById('reset').onclick=()=>{ state.vals={}; state.res={}; cur=0; save(); go(0); };
+  document.getElementById('copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(text); document.getElementById('copied').textContent='已复制，粘贴给 Claude 即可。'; }catch(e){ document.getElementById('copied').innerHTML='<pre style="white-space:pre-wrap">'+text+'</pre>'; } };
+}
+function go(i){
+  cur=Math.max(0,Math.min(S.length-1,i)); save(); const s=S[cur];
+  renderSteps(); renderCard(); drawMarks(s);
+  const ids = s.focus || [...(s.red||[]), ...(s.alt||[]), ...(s.black?[s.black]:[])];
+  if(s.summary) animateVB(FULL); else focusOn(ids);
+}
+document.getElementById('zoomAll').onclick=()=>animateVB(FULL);
+document.getElementById('zoomStep').onclick=()=>go(cur);
+go(cur);
+</script>
+</body>
+</html>
