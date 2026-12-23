@@ -41,6 +41,10 @@ void app_ui_display_chat_message(char *text);
  */
 void app_ui_display_user_message(char *text);
 
+// Setting up a new device. why: shown until the next try, a constant; NULL = no problem
+void app_ui_setup_failed(const char *why);
+void app_ui_setup_code(const char *code);       // copied
+
 /**
  * @brief Display chat emotion on screen
  * 

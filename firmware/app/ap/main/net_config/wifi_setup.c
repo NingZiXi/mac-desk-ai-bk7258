@@ -5,6 +5,7 @@
 #include <os/mem.h>
 #include <components/system.h>
 #include <components/event.h>
+#include <components/netif.h>
 #include <components/log.h>
 #include <modules/wifi.h>
 #include "lwip/sockets.h"
@@ -135,15 +136,21 @@ static void _handle(int fd, int status, const setup_req_t *req, char *json)
         else _text(fd, "404 Not Found", "not found");
     } else if (strcmp(req->path, "/") == 0) {
         _answer(fd, "200 OK", "text/html", setup_page, setup_page_len);
+        LOGI("page sent\n");
     } else if (strcmp(req->path, "/scan") == 0) {
         _scan(fd, json);
-    } else if (s_page_only || strcmp(req->path, "/favicon.ico") == 0) {
+    } else if (strcmp(req->path, "/favicon.ico") == 0) {
         _text(fd, "404 Not Found", "not found");
     } else {
         // Phones ask for a page of their own to see if there is internet; sent here, they open the setup page by themselves.
-        static const char go[] = "HTTP/1.1 302 Found\r\nLocation: http://" WIFI_SETUP_AP_IP "/\r\nContent-Length: 0\r\n"
-                                 "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
-        _send(fd, go, sizeof(go) - 1);
+        char go[160];
+        struct sockaddr_in me = {0};
+        socklen_t size = sizeof(me);
+        getsockname(fd, (struct sockaddr *)&me, &size);
+        int n = snprintf(go, sizeof(go), "HTTP/1.1 302 Found\r\nLocation: http://%s/\r\nContent-Length: 0\r\n"
+                         "Cache-Control: no-store\r\nConnection: close\r\n\r\n", inet_ntoa(me.sin_addr));
+        _send(fd, go, n);
+        LOGI("%s: sent on to the page\n", req->path);
     }
 }
 
@@ -232,10 +239,8 @@ static void _serve(beken_thread_arg_t arg)
     if (sv) for (int i = 0; i < CLIENTS; i++) if (sv->c[i].fd >= 0) _drop(&sv->c[i]);
     if (lfd >= 0) closesocket(lfd);
     // without a page the hot spot is of no use, but it stays: the screen says what to do and a restart tries again
-    if (!s_page_only && s_stop) {
-        bk_wifi_ap_stop();
-        app_ipc_send_sync(IPC_CMD_CAPTIVE_DNS_STOP, NULL, 0, NULL);
-    }
+    if (!s_page_only && s_stop) bk_wifi_ap_stop();
+    if (s_page_only || s_stop) app_ipc_send_sync(IPC_CMD_CAPTIVE_DNS_STOP, NULL, 0, NULL);
     bk_event_unregister_cb(EVENT_MOD_WIFI, EVENT_WIFI_SCAN_DONE, _scan_done);
     psram_free(sv);
     LOGI("page is down\n");
@@ -243,15 +248,29 @@ static void _serve(beken_thread_arg_t arg)
     rtos_delete_thread(NULL);
 }
 
+const char *wifi_setup_ap_name(void)
+{
+    static char name[sizeof(WIFI_SETUP_AP_NAME) + 5];
+    if (!name[0]) {
+        uint8_t mac[6] = {0};
+        bk_get_mac(mac, MAC_TYPE_AP);
+        snprintf(name, sizeof(name), WIFI_SETUP_AP_NAME "-%02X%02X", mac[4], mac[5]);
+    }
+    return name;
+}
+
 static void _hot_spot(void)
 {
     wifi_ap_config_t ap = WIFI_DEFAULT_AP_CONFIG();
     bk_wifi_sta_stop();
-    strncpy(ap.ssid, WIFI_SETUP_AP_NAME, WIFI_SSID_STR_LEN - 1);
+    strncpy(ap.ssid, wifi_setup_ap_name(), WIFI_SSID_STR_LEN - 1);
     ap.security = WIFI_SECURITY_NONE;
     BK_LOG_ON_ERR(bk_wifi_ap_set_config(&ap));
+    // The SDK gives the hot spot the address of the last network joined (its bk_netif_set_ip4_config() mixes them up on
+    // the other core); then no question of a phone is answered and the page does not open by itself.
+    netif_ip4_config_t ip = {.ip = WIFI_SETUP_AP_IP, .mask = "255.255.255.0", .gateway = WIFI_SETUP_AP_IP, .dns = WIFI_SETUP_AP_IP};
+    BK_LOG_ON_ERR(bk_netif_set_ip4_config(NETIF_IF_AP, &ip));
     BK_LOG_ON_ERR(bk_wifi_ap_start());
-    if (app_ipc_send_sync(IPC_CMD_CAPTIVE_DNS_START, NULL, 0, NULL) != BK_OK) LOGE("no name server\n");
 }
 
 int wifi_setup_start(bool page_only)
@@ -263,6 +282,7 @@ int wifi_setup_start(bool page_only)
     s_stop = false;
     s_page_only = page_only;
     if (!page_only) _hot_spot();
+    if (app_ipc_send_sync(IPC_CMD_CAPTIVE_DNS_START, NULL, 0, NULL) != BK_OK) LOGE("no name server\n");
     bk_event_register_cb(EVENT_MOD_WIFI, EVENT_WIFI_SCAN_DONE, _scan_done, NULL);
     if (rtos_create_thread(&s_thread, 5, "wifi_setup", (beken_thread_function_t)_serve, 4096, NULL) != BK_OK) {
         LOGE("no thread\n");

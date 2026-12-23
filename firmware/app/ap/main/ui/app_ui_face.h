@@ -19,6 +19,9 @@ uint32_t app_ui_face_touched_at(void);          // lv_tick of the last touch, 0 
 // Texts for the little Mac; they are not copied. caption NULL: the picture's own.
 void app_ui_face_text(const char *caption, const char *speech, int letters);    // letters of the speech to show
 
+// For the pages MAC_SETUP and MAC_ACTIVE, which both skins share; not copied.
+void app_ui_face_setup(const char *hot_spot, const char *code);
+
 // Battery in percent, < 0: not known. The little Mac always shows it, the big face only when it is low.
 void app_ui_face_battery(int percent, bool charging);
 

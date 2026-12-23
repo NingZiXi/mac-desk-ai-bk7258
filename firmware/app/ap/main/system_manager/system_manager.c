@@ -13,6 +13,7 @@
 
 #if (CONFIG_LCD)
 #include "display_module.h"
+#include "app_ui.h"
 #endif
 
 #if (CONFIG_AUDIO_PLAYER)
@@ -25,6 +26,18 @@
 #define LOGI(format, ...) BK_LOGI(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
 #define LOGD(format, ...) BK_LOGD(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
 #define LOGW(format, ...) BK_LOGW(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
+
+// The network chosen on the setup page did not work: back to that page, and say why
+static void _setup_failed(system_manager_module_t *module, const char *why)
+{
+    if (module->m_system_status != SYSTEM_STATUS_NET_CONFIGING) {
+        return;
+    }
+#if (CONFIG_LCD)
+    app_ui_setup_failed(why);
+#endif
+    module->m_system_status = SYSTEM_STATUS_NET_NULL;
+}
 
 static void _manager_task(void *arg)
 {
@@ -87,6 +100,9 @@ static void _manager_task(void *arg)
                     msg.param = 0;
                     
                     module->m_system_status = SYSTEM_STATUS_NET_CONFIGING;
+#if (CONFIG_LCD)
+                    app_ui_setup_failed(NULL);
+#endif
                 }
                 break;
 
@@ -136,6 +152,7 @@ static void _manager_task(void *arg)
                     module->m_system_status = SYSTEM_STATUS_NET_DISCONNECT;
                 } else {
                     dialog_module_instance()->speaker_play_prompt_tone(PROMPT_NETWORK_PROVISION_FAIL);
+                    _setup_failed(module, "没连上，请再试一次");
                 }
                 break;
 
@@ -143,6 +160,7 @@ static void _manager_task(void *arg)
                 LOGI("net password error\r\n");
                 if (SYSTEM_STATUS_NET_CONFIG_DONE > module->m_system_status){
                     dialog_module_instance()->speaker_play_prompt_tone(PROMPT_NETWORK_PROVISION_FAIL);
+                    _setup_failed(module, "密码不对，请重新填");
                 }
                 break;
 
@@ -153,6 +171,7 @@ static void _manager_task(void *arg)
                     module->m_system_status = SYSTEM_STATUS_NET_DISCONNECT;
                 } else {
                     dialog_module_instance()->speaker_play_prompt_tone(PROMPT_NETWORK_PROVISION_FAIL);
+                    _setup_failed(module, "找不到这个 Wi-Fi");
                 }
                 break;
 

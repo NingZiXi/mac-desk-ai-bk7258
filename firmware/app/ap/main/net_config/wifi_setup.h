@@ -3,8 +3,8 @@
 #include <stdbool.h>
 #include "setup_http.h"
 
-#define WIFI_SETUP_AP_NAME  "BEKEN_SSID"
-#define WIFI_SETUP_AP_IP    "192.168.188.1"      // set by bk_wifi_ap_set_config()
+#define WIFI_SETUP_AP_NAME  "MacDesk"            // "-" and the end of the MAC address follow
+#define WIFI_SETUP_AP_IP    "192.168.188.1"      // also in mac_draw.c and captive_dns.c
 
 typedef struct {
     char ssid[SETUP_SSID_MAX + 1];
@@ -15,3 +15,5 @@ typedef struct {
 // page_only: only serve the page on the network we are on, for 10 minutes; what is sent is checked but not used.
 int wifi_setup_start(bool page_only);
 void wifi_setup_finish(void);
+
+const char *wifi_setup_ap_name(void);            // "MacDesk-B512"

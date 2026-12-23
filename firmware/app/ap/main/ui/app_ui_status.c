@@ -2,8 +2,8 @@
 //   top     state dot + state text
 //   middle  five bars that move while listening / speaking
 //   bottom  what the user said (grey) and the answer (white)
-// This page is only shown while there is something to read (provisioning, activation code) or with the
-// "text" skin. Otherwise the big face or the little Mac (app_ui_face.h) takes the whole screen.
+// This page is only shown with the "text" skin. Otherwise the big face or the little Mac (app_ui_face.h)
+// takes the whole screen; setting up a new device has pages of its own (MAC_SETUP ..) in every skin.
 // The state is polled from system_manager in an LVGL timer, so no hooks are needed there.
 #include <stdio.h>
 #include <string.h>
@@ -26,6 +26,7 @@
 #include "speech.h"
 #include "mac_draw.h"
 #include "lcd_qspi_co5300.h"
+#include "wifi_setup.h"
 
 LV_FONT_DECLARE(font_cn_28);
 
@@ -78,6 +79,8 @@ static int s_skin;                              // app_ui_skin_e
 static int s_bright = 80;                       // percent, as in the init sequence of the panel
 static volatile int s_bright_want = -1;
 static volatile int s_skin_want = -1;           // set from other tasks, taken over in _tick
+static const char *volatile s_setup_why;
+static char s_code[12];
 static char s_user_txt[TEXT_MAX];               // the label follows when the page is shown
 
 static state_view_t _view(system_status_e st)
@@ -102,7 +105,7 @@ static state_view_t _view(system_status_e st)
     }
 }
 
-static face_e _face(system_status_e st)
+static int _face(system_status_e st)
 {
     switch (st) {
         case SYSTEM_STATUS_NULL:
@@ -110,9 +113,9 @@ static face_e _face(system_status_e st)
         case SYSTEM_STATUS_NET_CONFIG_DONE:
         case SYSTEM_STATUS_NET_CONNECTING:
         case SYSTEM_STATUS_NET_CONNECTED:   return FACE_BOOT;
-        case SYSTEM_STATUS_NET_NULL:                            // these need text
-        case SYSTEM_STATUS_NET_CONFIGING:
-        case SYSTEM_STATUS_DEV_ACTIVING:    return FACE_NONE;
+        case SYSTEM_STATUS_NET_NULL:        return MAC_SETUP;   // pages, the same in every skin
+        case SYSTEM_STATUS_NET_CONFIGING:   return MAC_JOIN;
+        case SYSTEM_STATUS_DEV_ACTIVING:    return MAC_ACTIVE;
         case SYSTEM_STATUS_NET_DISCONNECT:  return FACE_OFF;
         case SYSTEM_STATUS_SERV_CONNECT_START:
         case SYSTEM_STATUS_SERV_CONNECTING:
@@ -353,14 +356,18 @@ static void _tick(lv_timer_t *t)
         s_user_txt[0] = 0;
         speech_clear();
     }
-    int f = s_skin != APP_UI_SKIN_TEXT ? _resting(_face(st), st, now) : FACE_NONE;
-    if (ring && f != FACE_NONE) {
+    int f = _face(st);
+    bool page = f >= MAC_PAGE_FIRST;
+    if (!page) {
+        f = s_skin != APP_UI_SKIN_TEXT ? _resting(f, st, now) : FACE_NONE;
+    }
+    if (ring && f != FACE_NONE && !page) {
         f = FACE_SHOCK;
     }
     if (count && v.mood == MOOD_IDLE) {
         v.hint = count;
     }
-    app_ui_face_text(ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
+    app_ui_face_text(page ? (st == SYSTEM_STATUS_NET_NULL ? s_setup_why : NULL) : ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
     app_ui_face_base(f);
     _dim(f, now);
     if (f != FACE_NONE) {
@@ -444,6 +451,7 @@ int app_ui_init(void)
     }
     app_ui_face_mac(s_skin == APP_UI_SKIN_MAC);
     env_module_instance()->getBrightness(&s_bright);        // keeps the default if it was never set
+    app_ui_face_setup(wifi_setup_ap_name(), s_code);
     mic_level_init();
     imu_init();
     battery_init();
@@ -481,6 +489,16 @@ void app_ui_display_user_message(char *text)
 void app_ui_display_chat_message(char *text)
 {
     _show(false, text);
+}
+
+void app_ui_setup_failed(const char *why)
+{
+    s_setup_why = why;
+}
+
+void app_ui_setup_code(const char *code)
+{
+    snprintf(s_code, sizeof(s_code), "%s", code);
 }
 
 // The emotions the xiaozhi server sends. The others (neutral ...) keep the talking face.

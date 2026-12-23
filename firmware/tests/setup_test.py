@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Tests the request reader of the Wi-Fi setup page (net_config/setup_http.c), also with broken and random input.
+"""Tests the Wi-Fi setup: the reader of the page's requests (net_config/setup_http.c), the name server (cp/captive_dns/
+dns_reply.c), both also with broken and random input, and the QR code (ui/qr.c; read back if OpenCV is installed).
   setup_test.py [address]    with an address: also asks the board, after "ap_cmd env page" on it"""
 import ctypes as C, json, os, random, subprocess, sys
 from urllib.parse import urlencode
 here = os.path.dirname(os.path.abspath(__file__)); src = os.path.join(here, '../app/ap/main/net_config'); lib = os.path.join(here, 'setup.dll.exe')
-subprocess.run([os.environ.get('CC', 'gcc'), '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', '-static-libgcc', '-o', lib, os.path.join(src, 'setup_http.c')], check=True)
+subprocess.run([os.environ.get('CC', 'gcc'), '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', '-static-libgcc', '-o', lib, os.path.join(src, 'setup_http.c'),
+               os.path.join(here, '../app/cp/captive_dns/dns_reply.c'), os.path.join(here, '../app/ap/main/ui/qr.c')], check=True)
 L = C.CDLL(lib); CAP = 2047
 
 class Req(C.Structure): _fields_ = [('post', C.c_bool), ('path', C.c_char_p), ('body', C.c_char_p)]
@@ -57,6 +59,38 @@ for i in range(200000):
     if i % 10 == 0: names([bytes(R.randrange(1, 256) for _ in range(R.randint(1, 32))) for _ in range(R.randint(0, 32))], R.choice((4096, 300, 20)))
 print(f'reader: {n} cases and 200000 broken requests ok')
 
+IP = bytes((192, 168, 188, 1))
+def dns(q, size=300):
+    b = guarded(size); n = L.dns_reply(q, len(q), IP, b, size); intact(b, size); assert 0 <= n <= size
+    return b.raw[:n]
+def question(name, kind=1, extra=b'', count=1): return b'\x12\x34\1\0' + bytes((0, count, 0, 0, 0, 0, 0, len(extra) > 0)) + b''.join(bytes([len(x)]) + x.encode() for x in name.split('.')) + b'\0' + bytes((0, kind, 0, 1)) + extra
+EDNS = b'\0\0\x29\x10\0\0\0\0\0\0\0'       # most phones add this
+for host in ('captive.apple.com', 'connectivitycheck.gstatic.com', 'connect.rom.miui.com', 'a'):
+    for extra in (b'', EDNS):
+        q = question(host, 1, extra); a = dns(q); e = len(question(host))
+        eq(a, b'\x12\x34\x85\x80\0\1\0\1\0\0\0\0' + q[12:e] + b'\xc0\x0c\0\1\0\1\0\0\0\x0a\0\4' + IP)
+    for kind in (28, 65): eq(dns(question(host, kind)), b'\x12\x34\x85\x80\0\1\0\0\0\0\0\0' + question(host, kind)[12:])
+q = question('captive.apple.com')
+for k in range(len(q)): eq(dns(q[:k]), b'')
+eq(dns(q, 40), b''); eq(dns(dns(q)), b''); eq(dns(question('a', count=2)), b'')
+for i in range(100000):
+    d = bytearray(q)
+    for _ in range(R.randint(1, 5)): d[R.randrange(len(d))] = R.randrange(256)
+    dns(bytes(d) + bytes(R.randrange(256) for _ in range(R.randint(0, 9))), R.choice((300, 60, 20)))
+print('name server: ok, also 100000 broken questions')
+
+def qr(t):
+    b = guarded(625); ok = L.qr_make(t, b) & 1; intact(b, 625); return b.raw[:625] if ok else None
+eq(qr(b'x' * 33), None)
+try: import cv2, numpy as np
+except ImportError: print('QR code: not read back, no OpenCV')
+else:
+    ok = 0; texts = [f'WIFI:T:nopass;S:MacDesk-{R.randrange(65536):04X};;' for _ in range(200)]
+    for t in texts:
+        img = np.pad(255 - 255 * np.frombuffer(qr(t.encode()), np.uint8).reshape(25, 25), 3, constant_values=255)
+        ok += cv2.QRCodeDetector().detectAndDecode(cv2.resize(img, None, fx=8, fy=8, interpolation=0))[0] == t
+    print(f'QR code: {ok} of {len(texts)} read back'); assert ok > 190
+
 if len(sys.argv) > 1:
     import socket, time, urllib.request as U, urllib.error
     host = sys.argv[1]; url = f'http://{host}/'
@@ -67,6 +101,18 @@ if len(sys.argv) > 1:
     sys.path.insert(0, os.path.join(here, '../scripts')); from gen_setup_page import page; want = page().encode()
     for i in range(30): s, b, t = ask(); assert (s, b) == (200, want), (s, len(b))
     print(f'page: 30 times complete, last {t * 1000:.0f} ms')
+    class Stay(U.HTTPRedirectHandler):
+        def redirect_request(self, *a): return None
+    for path in ('generate_204', 'hotspot-detect.html', 'connecttest.txt'):     # what phones and PCs look at
+        try: U.build_opener(Stay).open(url + path, timeout=5); assert 0, 'no redirect'
+        except urllib.error.HTTPError as e: assert (e.code, e.headers['Location']) == (302, url), (e.code, e.headers['Location'])
+    for name in ('captive.apple.com', 'connectivitycheck.gstatic.com'):
+        x = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); x.settimeout(3); x.sendto(question(name, 1, EDNS), (host, 53))
+        try: a = x.recv(600)
+        except TimeoutError: print('name server: no answer; some VPN and proxy programs on the PC block this'); break
+        assert a[3] & 15 == 0 and a[-4:] == socket.inet_aton(host), a
+    else: print('name server ok')
+    print('redirect ok')
     for i in range(3): s, b, t = ask('scan'); print(f'scan: {s}, {len(json.loads(b))} networks, {t:.1f} s')
     print('form:', [ask('', urlencode(d).encode())[0] for d in ({'ssid': '测试', 'password': '12345678'}, {'ssid': '测试'}, {'ssid': '', 'password': 'x'}, {'ssid': 'a' * 33}, {'ssid': 'a', 'password': 'short'}, {'ssid': 'a', 'password': 'b' * 65})], 'want [200, 200, 400, 400, 400, 400]')
     idle = [socket.create_connection((host, 80), 5) for _ in range(6)]; s, b, t = ask(); print(f'with 6 silent connections open: {s}, {t * 1000:.0f} ms'); [x.close() for x in idle]

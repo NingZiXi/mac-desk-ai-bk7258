@@ -5,7 +5,7 @@ from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)); ui = os.path.join(here, '../app/ap/main/ui'); N = 230
 exe = os.path.join(here, 'mac_host.exe')
 subprocess.run([os.environ.get('CC', 'gcc'), '-O2', '-Wall', '-Wno-missing-braces', '-I', ui, '-o', exe, os.path.join(here, 'mac_host.c')] +
-               [os.path.join(ui, f) for f in ('mac_draw.c', 'face_draw.c', 'font_pix16.c')] + ['-lm'], check=True)
+               [os.path.join(ui, f) for f in ('mac_draw.c', 'face_draw.c', 'font_pix16.c', 'qr.c')] + ['-lm'], check=True)
 out, cols, todo = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
 gif = out.endswith('.gif')
 if gif: todo = [f'+{t}:{n / 2}' for t in todo for n in range(0, 164)]

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mac_draw.h"
+#include "qr.h"
 
 #define S       MAC_S
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -206,8 +207,10 @@ static void _status(int n, face_e st, const mac_in_t *in)
 {
     const int y = 17;
 
-    _icon(st == FACE_OFF && n % 8 < 4 ? s_wifix : s_wifi, 26, y + 2, st == FACE_OFF ? RED : INK, 1);
-    if (st != FACE_BOOT && in->hour >= 0) {
+    if ((int)st != MAC_SETUP && (int)st != MAC_JOIN) {
+        _icon(st == FACE_OFF && n % 8 < 4 ? s_wifix : s_wifi, 26, y + 2, st == FACE_OFF ? RED : INK, 1);
+    }
+    if (st != FACE_BOOT && (int)st < MAC_PAGE_FIRST && in->hour >= 0) {
         char t[6] = {'0' + in->hour / 10, '0' + in->hour % 10, ':', '0' + in->min / 10, '0' + in->min % 10, 0};
         _center(t, y - 2, CELL_DIM);
     }
@@ -1118,6 +1121,17 @@ static void _asleep(float fn)
     }
 }
 
+static void _signal(int x, int y, int k, int lit)   // Wi-Fi rings, lit from the inside
+{
+    for (int j = 0; s_rings[j]; j++) {
+        for (int i = 0; s_rings[j][i]; i++) {
+            if (s_rings[j][i] != '.') {
+                _r(x + i * k, y + j * k, k, k, s_rings[j][i] - 'a' <= lit ? INK : CELL_DIM);
+            }
+        }
+    }
+}
+
 static void _off(float fn)                  // no network: it looks for a signal, ring by ring, and finds none
 {
     int n = (int)fn, k = n % 40, lit = k < 24 ? k / 8 : 2;
@@ -1133,16 +1147,112 @@ static void _off(float fn)                  // no network: it looks for a signal
     _squash(&a, .06f * (1 - reach));
     _actor(&a, n);
     _desk(&a, n, 0, MOUSE_X, MOUSE_Y);
-    for (int j = 0; s_rings[j]; j++) {
-        for (int i = 0; s_rings[j][i]; i++) {
-            if (s_rings[j][i] != '.') {
-                _r(176 + i * 4, 38 + j * 4, 4, 4, s_rings[j][i] - 'a' <= lit ? INK : CELL_DIM);
-            }
-        }
-    }
+    _signal(176, 38, 4, lit);
     for (int i = 0; i < 5 && k >= 24; i++) {
         _r(206 + i * 3, 60 + i * 3, 3, 3, RED);
         _r(218 - i * 3, 60 + i * 3, 3, 3, RED);
+    }
+}
+
+// ---- pages for a new device ----
+
+static void _setup(float fn, const mac_in_t *in)    // the Mac shows a card to scan
+{
+    static uint8_t qr[QR_N][QR_N];
+    static char made[QR_MAX + 1];
+    char want[80] = "WIFI:T:nopass;S:";
+    const char *name = in->hot_spot ? in->hot_spot : "MacDesk";
+    const int x0 = 98, y0 = 37, k = 4, edge = 12;
+    int n = (int)fn, part = n % 144;
+    actor_t a = _new(1.55f);
+
+    strncat(want, name, 32);
+    strcat(want, ";;");
+    if (strcmp(want, made) != 0 && qr_make(want, qr)) {
+        strcpy(made, want);
+    }
+    _cham(x0, y0, QR_N * k + 2 * edge, QR_N * k + 2 * edge, INK);
+    for (int y = 0; y < QR_N; y++) {
+        for (int x = 0; x < QR_N; x++) {
+            if (qr[y][x]) {
+                _r(x0 + edge + x * k, y0 + edge + y * k, k, k, BG);
+            }
+        }
+    }
+
+    float hop = n % 48 < 12 ? fabsf(_wave(fn, 12)) : 0;
+    a.x = 50;
+    a.y = y0 + QR_N * k + 2 * edge - 1 - 7 * hop;
+    a.rot = .05f * _wave(fn, 24);
+    a.eye = _blink(n) ? EYE_SHUT : hop > 0 ? EYE_ARCH : EYE_OPEN;
+    a.mouth = in->caption ? MOUTH_O : hop > 0 ? MOUTH_BIG : MOUTH_SMILE;
+    a.gx = n % 48 < 30 ? 3 : 0;
+    _squash(&a, .03f * _wave(fn, 16));
+    _actor(&a, n);
+    _signal(33, 38, 3, n / 6 % 4 - 1);
+
+    _center("连接 Wi-Fi", 14, INK);
+    if (part >= 96) {
+        _center("没弹出页面？手动打开网址", 168, CELL_DIM);
+        _center("192.168.188.1", 190, INK);
+    } else {
+        _center(in->caption ? in->caption : "手机扫码，或连接这个热点", 168, in->caption ? RED : CELL_DIM);
+        _center(name, 190, INK);
+    }
+}
+
+static void _join(float fn)                         // the phone has sent the password
+{
+    int n = (int)fn;
+    actor_t a = _new(2);
+
+    a.eye = _blink(n) ? EYE_SHUT : EYE_OPEN;
+    a.mouth = MOUTH_CAT;
+    a.gx = n % 40 < 28 ? 3 : -2;
+    a.gy = n % 40 < 28 ? -2 : 1;
+    a.rot = .06f * _wave(fn, 20);
+    _squash(&a, .04f * _wave(fn, 10));
+    _actor(&a, n);
+    _desk(&a, n, 2, MOUSE_X, MOUSE_Y);
+    _signal(176, 38, 4, n / 5 % 4 - 1);
+}
+
+static void _digits(const char *s, int y)           // each on a card
+{
+    int len = strlen(s), k = len > 6 ? 2 : 3, w = k * 11, x = 115 - len * w / 2;
+
+    for (; *s; s++, x += w) {
+        int g = _glyph(*s);
+        _cham(x + 1, y, w - 2, k * 20, INK);
+        for (int j = 0; j < FONT_PIX_ROWS && g >= 0; j++) {
+            for (int i = 0; i < 16; i++) {
+                if (font_pix16_bits[g][j] >> (15 - i) & 1) {
+                    _r(x + (w - font_pix16_adv[g] * k) / 2 + i * k, y + (j + 1) * k, k, k, BG);
+                }
+            }
+        }
+    }
+}
+
+static void _active(float fn, const mac_in_t *in)   // the code for the web page of the server
+{
+    int n = (int)fn;
+    float hop = n % 40 < 12 ? fabsf(_wave(fn, 12)) : 0;
+    actor_t a = _new(1);
+
+    a.y = 97 - 5 * hop;
+    a.eye = _blink(n) ? EYE_SHUT : hop > 0 ? EYE_ARCH : EYE_OPEN;
+    a.mouth = hop > 0 ? MOUTH_BIG : MOUTH_SMILE;
+    a.gy = hop > 0 ? 0 : 2;
+    a.rot = .07f * _wave(fn, 20);
+    _actor(&a, n);
+    _center("激活设备", 14, INK);
+    if (in->code && in->code[0]) {
+        _digits(in->code, 102);
+        _center("电脑或手机打开 xiaozhi.me", 168, CELL_DIM);
+        _center("添加设备，填这个验证码", 190, INK);
+    } else {
+        _center("正在取验证码", 190, INK);
     }
 }
 
@@ -2108,6 +2218,9 @@ void mac_draw(int id, float fn, const mac_in_t *in, uint8_t *cells)
             case FACE_HAPPY:    _happy(fn); caption = "嘿嘿"; break;
             case FACE_SLEEP:    _asleep(fn); caption = "晚安"; break;
             case FACE_OFF:      _off(fn); caption = "网络断开了，正在重连"; color = RED; break;
+            case MAC_SETUP:     _setup(fn, in); return;
+            case MAC_ACTIVE:    _active(fn, in); return;
+            case MAC_JOIN:      _join(fn); caption = "收到，正在连接 Wi-Fi"; break;
             case MAC_TYPE:
             case MAC_MOUSE:     _touch_act(id, fn); caption = id == MAC_TYPE ? "哒哒哒哒" : "别抓它，它怕痒"; break;
             case FACE_IDLE:     _idle(fn, in); caption = "按一下按键，开始聊天"; break;

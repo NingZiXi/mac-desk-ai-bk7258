@@ -62,8 +62,9 @@ static uint32_t s_base_t0, s_act_t0, s_act_until, s_show_t0, s_show_until, s_tes
 static int s_test_n;
 static int s_repeat;                         // send the same picture again: into both frame buffers, for dumps
 
-static bool s_mac, s_shown_mac;
-static const char *s_caption, *s_speech;
+static bool s_mac, s_shown_mac;             // s_mac: the little Mac draws, by choice of the skin or for a page
+static bool s_mac_skin;
+static const char *s_caption, *s_speech, *s_hot_spot, *s_code;
 static int s_speech_len;
 static int s_percent = -1;
 static bool s_charging;
@@ -162,6 +163,11 @@ static float _unit(float v)
     return v < -1 ? -1 : v > 1 ? 1 : v;
 }
 
+static bool _is_page(int id)                // for a new device: touching it does nothing
+{
+    return id >= MAC_PAGE_FIRST && id < MAC_COUNT;
+}
+
 static bool _is_scene(int id)
 {
     return id >= MAC_FIRST && id <= MAC_SCENE_LAST;
@@ -195,6 +201,9 @@ static void _tap(float x, float y, uint32_t now)
 {
     int n = 0;
 
+    if (_is_page(s_base)) {
+        return;
+    }
     s_burst = s_mac;
     s_burst_t0 = now;
     if (s_show != FACE_NONE && !face_is_dream(s_shown)) {
@@ -259,7 +268,9 @@ static void _touch(uint32_t now, face_in_t *in)
         s_touched_at = now ? now : 1;
         if (!s_held && now - s_down_t0 > HOLD_MS && s_stroke <= TAP_CELLS) {
             s_held = true;
-            app_ui_next_skin();
+            if (!_is_page(s_base)) {
+                app_ui_next_skin();
+            }
         }
         if (s_stroke > STROKE_CELLS && !face_is_dream(s_shown) && !_is_scene(s_shown) && s_shown != FACE_SLEEP) {
             app_ui_face_act(FACE_PET, 900);
@@ -293,6 +304,8 @@ static int _pick(uint32_t now, float *n)
     if (s_test != FACE_NONE) {
         id = s_test;
         t0 = s_test_t0;
+    } else if (_is_page(s_base)) {
+        // nothing goes on top of it
     } else if (s_show != FACE_NONE && (int32_t)(now - s_show_until) < 0) {
         id = s_show;
         t0 = s_show_t0;
@@ -367,6 +380,7 @@ static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
         .level = s_test == FACE_NONE ? s_level : NULL,
         .caption = id == s_base ? s_caption : NULL,
         .speech = s_speech, .speech_len = s_speech_len,
+        .hot_spot = s_hot_spot, .code = s_code,
         .mood = s_mood, .gaze = t->gaze, .gx = t->gx, .gy = t->gy,
         .burst = s_burst ? (now - s_burst_t0) / (float)BURST_MS : -1,
         .bx = s_px * CELL / MAC_CELL, .by = s_py * CELL / MAC_CELL,
@@ -566,6 +580,8 @@ static void _update(void)                   // take the screen or give it back
 {
     bool on = s_base != FACE_NONE || s_test != FACE_NONE;
 
+    s_mac = s_mac_skin || _is_page(s_test != FACE_NONE ? s_test : s_base);
+
     if (on && !s_timer) {
         if (!_init()) {
             LOGE("no memory\n");
@@ -590,7 +606,14 @@ static void _update(void)                   // take the screen or give it back
 
 void app_ui_face_mac(bool on)
 {
-    s_mac = on;
+    s_mac_skin = on;
+    _update();
+}
+
+void app_ui_face_setup(const char *hot_spot, const char *code)
+{
+    s_hot_spot = hot_spot;
+    s_code = code;
 }
 
 void app_ui_face_text(const char *caption, const char *speech, int letters)

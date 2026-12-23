@@ -644,12 +644,7 @@ static bool _ota_is_dev_active(void)
 #if CONFIG_LCD
 static void _ota_disp_act_code(char* code)
 {
-    char *str = (char*)os_malloc(sizeof(char)*64);
-    sysMsg_t msg = {0};
-    msg.event = SYSTEM_EVENT_DEV_ACTIVE_CODE_DISP;
-    snprintf(str, 64, "%s: %s", DISP_ACTIVE_CODE_TEXT, code);
-    msg.param = (void*)str;
-    system_manager_instance()->send_msg(&msg);
+    app_ui_setup_code(code);            // shown while the status is DEV_ACTIVING
 }
 #endif
 

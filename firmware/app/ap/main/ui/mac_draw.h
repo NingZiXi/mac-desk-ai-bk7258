@@ -15,7 +15,8 @@
     X(WALK, "walk") X(FISHING, "fishing") X(SPACE, "space") X(RAIN, "rain") X(DROSTE, "droste") \
     X(BALLOON, "balloon") X(XRAY, "xray") X(PRINT, "print") X(CASCADE, "cascade") X(UFO, "ufo") \
     X(PIANO, "piano") X(GLOBE, "globe") X(SURF, "surf") X(PARADE, "parade") \
-    X(TYPE, "type") X(MOUSE, "mouse")       /* the last two are reactions to a touch */
+    X(TYPE, "type") X(MOUSE, "mouse")       /* reactions to a touch */ \
+    X(SETUP, "setup") X(JOIN, "join") X(ACTIVE, "active")   /* pages for a new device, in every skin */
 
 enum {
     MAC_FIRST = FACE_COUNT + 1,             // FACE_COUNT is FACE_AUTO of the player
@@ -25,6 +26,7 @@ enum {
 #undef X
     MAC_COUNT,
     MAC_SCENE_LAST = MAC_PARADE,
+    MAC_PAGE_FIRST = MAC_SETUP,
 };
 
 typedef struct {
@@ -35,6 +37,8 @@ typedef struct {
     const char *caption;        // one line below the Mac, NULL = the picture's own
     const char *speech;         // for FACE_TALK, appears letter by letter in the bubble
     int speech_len;             // letters to show
+    const char *hot_spot;       // for MAC_SETUP: its name
+    const char *code;           // for MAC_ACTIVE: digits
     int mood;                   // while it talks: the emotion to do it with, 0 = none
     bool gaze;                  // a finger is on the screen: look at it
     float gx, gy;               // where, -1..1

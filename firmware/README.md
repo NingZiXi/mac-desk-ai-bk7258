@@ -13,7 +13,7 @@
 ## 第一次使用
 
 1. 编译并烧录（见下面两节），第一次要连提示音一起烧：`flash.ps1 -Fs`
-2. 屏幕显示等待配网时，用手机连上名为 `BEKEN_SSID` 的热点（没有密码），配网页面一般会自己弹出来，没有的话用浏览器打开 `http://192.168.188.1`。选网络、填密码，只支持 2.4 GHz。以后想换网络，长按按键重新配网
+2. 屏幕显示等待配网时，用手机相机扫屏幕上的二维码，或连上名为 `MacDesk-XXXX` 的热点（没有密码，后四位是 MAC 地址末尾），配网页面一般会自己弹出来，没有的话用浏览器打开 `http://192.168.188.1`。选网络、填密码，只支持 2.4 GHz。以后想换网络，长按按键重新配网
 3. 联网后按提示的验证码，在[小智控制台](https://xiaozhi.me)添加设备
 4. 按一下按键开始聊天
 
@@ -74,7 +74,7 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - 大表情皮肤：整屏就是一张脸，设计稿和参考代码是 `ui-design/mac.html`。
         - `face_draw.c`：22 个表情和 14 个梦的画法，115×115 格，不依赖板子。改完先在电脑上跑 `python tests/face_test.py`，和设计稿逐格对比；上板后用 `python scripts/face_check.py` 读回帧缓冲再比一次，合成图在 `out/faces_board.png`
         - `app_ui_face.c`：播放、触摸反应、画面过渡。帧不经过 LVGL（SDK 直写模式每帧要多复制整屏），两块帧缓冲轮流直接送屏，30 帧/秒；画面没变就不发。显示表情时不能改 LVGL 的控件，否则 LVGL 会画到表情上面
-        - `app_ui_status.c`：设备状态和服务器情绪对应哪个表情。待机 20 秒开始做梦，10 分钟后睡着，碰一下醒来。等待配网、配网中、等待激活时仍是文字页
+        - `app_ui_status.c`：设备状态和服务器情绪对应哪个表情。待机 20 秒开始做梦，10 分钟后睡着，碰一下醒来。等待配网、配网中、等待激活各有一页，两套皮肤共用（`mac_draw.c` 的 `setup`、`join`、`active`），等待配网页的二维码由 `qr.c` 生成
         - 命令：`ap_cmd lcd face <名字|auto|none> [步数]`、`lcd emo <情绪>`、`lcd touch x y [dx ms]`（模拟手指）、`lcd cells`
     - `ap/main/sense/`：`mic_level.c` 从唤醒词的录音里算响度，聆听波形跟着它动；`imu_qmi8658.c` 读加速度，用力晃几下会头晕；`battery.c` 每 5 秒测一次电池，没接电池（低于 2.5 V）时不显示图标，大表情只在电量不超过 15% 时显示。`ap_cmd lcd sense` 看电池和加速度，`lcd shake` 模拟摇晃
     - 语音工具（MCP，服务器每次连接时来取列表）：`ap/main/iot/iot_desk.c`。查状态（电量、音量、亮度、皮肤、倒计时）、调亮度、换皮肤、点名表演、倒计时、番茄钟、停止。不连服务器也能试：`ap_cmd mcp list`、`ap_cmd mcp self.timer.start minutes=3 label=面条`，回复打印在日志里。`mcp_server.c` 顺便修了官方的两处：出错回复的 JSON 少一个括号，调用不存在的工具时不回复
@@ -82,7 +82,7 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - 亮度：5～100%，存在 easyflash 的 `ui_bright`，默认 80%。屏幕在传一帧时不能收命令，所以 `lcd_co5300_brightness()` 等下一帧发送前才写寄存器 0x51
     - 自动调暗（`app_ui_status.c` 的 `_dim`）：睡着时降到所设亮度的 25%；23 点到 7 点做梦时降到 40%；一碰、一说话就恢复。时间按服务器给的时区算。测试：`ap_cmd lcd hour 23`
     - 回答的气泡：`ap/main/ui/speech.c`，一次回答的几句接着写，字跟着声音出来。服务器只告诉每句何时开始，所以按"0.5 秒 + 每字 0.11 秒"估计，再用每句的实际用时校准。`python tests/speech_check.py` 用串口日志里的真实回答检验；上板测 `ap_cmd lcd talk`
-    - 配网：`ap/main/net_config/`。`wifi_setup.c` 开热点、送页面、搜网络、收表单；`setup_http.c` 解析请求，不依赖板子；`setup_page.c` 由 `scripts/gen_setup_page.py` 从 `ui-design/wifi-setup.html` 生成，改完页面要重新运行。`python tests/setup_test.py` 在电脑上测解析；板子连着局域网时，先发 `ap_cmd env page`，再给它加上板子的 IP，就能测真页面。`ap_cmd env page ap` 试完整的热点流程，已存的 Wi-Fi 保留，重启就恢复
+    - 配网：`ap/main/net_config/`。`wifi_setup.c` 开热点、送页面、搜网络、收表单；域名服务在 `cp/captive_dns/`，把所有域名都指到板子，手机才会自己弹出页面；`setup_http.c` 解析请求，不依赖板子；`setup_page.c` 由 `scripts/gen_setup_page.py` 从 `ui-design/wifi-setup.html` 生成，改完页面要重新运行。`python tests/setup_test.py` 在电脑上测解析；板子连着局域网时，先发 `ap_cmd env page`，再给它加上板子的 IP，就能测真页面。`ap_cmd env page ap` 试完整的热点流程，已存的 Wi-Fi 保留，重启就恢复
     - 屏幕上的时间按服务器给的时区（480 分钟，中国时间）显示
     - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
     - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms

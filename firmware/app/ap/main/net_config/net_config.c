@@ -48,7 +48,7 @@ static int app_wifi_event_cb(void *arg, event_module_t event_module, int event_i
                     system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_NET_CONNECT_FAIL);
                 }
             }
-            net_config_instance()->m_is_config = false;
+            // m_is_config stays: the SDK goes on trying, and the network is only stored if it still counts as set up here
             break;
 
         default:
