@@ -23,6 +23,7 @@
 #include "imu_qmi8658.h"
 #include "battery.h"
 #include "countdown.h"
+#include "speech.h"
 #include "mac_draw.h"
 #include "lcd_qspi_co5300.h"
 
@@ -39,6 +40,13 @@ LV_FONT_DECLARE(font_cn_28);
 #define DIZZY_MS        3500
 #define PLAY_MS         9000        // a scene on demand
 #define PLAY_FACE_MS    4000        // a face on demand
+#define NIGHT_FROM      23          // hours
+#define NIGHT_TO        7
+#define NIGHT_PERCENT   40          // of the brightness that is set, at night while nobody uses it
+#define SLEEP_PERCENT   25          // the same while it sleeps
+#define DIM_LOWEST      3
+#define DIM_MS          3000        // it gets dark slowly
+#define LIGHT_MS        300         // and bright quickly
 #define BAR_NUM         5
 #define BAR_W           16
 #define BAR_GAP         16
@@ -70,7 +78,7 @@ static int s_skin;                              // app_ui_skin_e
 static int s_bright = 80;                       // percent, as in the init sequence of the panel
 static volatile int s_bright_want = -1;
 static volatile int s_skin_want = -1;           // set from other tasks, taken over in _tick
-static char s_user_txt[TEXT_MAX], s_reply_txt[TEXT_MAX];    // the labels follow when the page is shown
+static char s_user_txt[TEXT_MAX];               // the label follows when the page is shown
 
 static state_view_t _view(system_status_e st)
 {
@@ -211,9 +219,37 @@ static void _take_brightness(void)
         LOGI("brightness %d\n", want);
         env_module_instance()->setBrightness(&want);
     }
-    lcd_co5300_brightness(want);
-    app_ui_face_refresh();              // it goes out together with a frame
-    lv_obj_invalidate(s_state);
+}
+
+// What the panel gets: less while it sleeps, and at night while it only dreams. f: the face shown.
+static void _dim(int f, uint32_t now)
+{
+    static float level = -1;
+    static uint32_t last;
+    static int sent = -1;
+    int hour = app_ui_face_hour();
+    bool night = hour >= 0 && (hour >= NIGHT_FROM || hour < NIGHT_TO);
+    int part = f == FACE_SLEEP ? SLEEP_PERCENT : f == FACE_AUTO && night ? NIGHT_PERCENT : 100;
+    int want = LV_MAX(s_bright * part / 100, LV_MIN(s_bright, DIM_LOWEST));
+    float ms = LV_MIN(now - last, 200);
+
+    last = now;
+    if (level < 0) {
+        level = want;
+    } else if (level > want) {
+        level = LV_MAX(level - 100 * ms / DIM_MS, want);
+    } else {
+        level = LV_MIN(level + 100 * ms / LIGHT_MS, want);
+    }
+    if ((int)level != sent) {
+        sent = (int)level;
+        lcd_co5300_brightness(sent);
+        app_ui_face_refresh();          // it goes out together with a frame
+        lv_obj_invalidate(s_state);
+        if (sent == want) {
+            LOGI("panel at %d %%\n", sent);
+        }
+    }
 }
 
 // The countdown in words; NULL = none. A touch or a new dialog silences it.
@@ -306,12 +342,16 @@ static void _tick(lv_timer_t *t)
     battery_t bat = battery_get();
     app_ui_face_battery(bat.percent, bat.charging);
     if ((int)st != last) {
+        if (last == SYSTEM_STATUS_PLAYING) {
+            speech_stop(now);
+        }
         last = st;
         s_idle_since = now;
     }
     if (s_has_text && v.mood == MOOD_IDLE && now - s_idle_since > IDLE_CLEAR_MS) {
         s_has_text = false;
-        s_user_txt[0] = s_reply_txt[0] = 0;
+        s_user_txt[0] = 0;
+        speech_clear();
     }
     int f = s_skin != APP_UI_SKIN_TEXT ? _resting(_face(st), st, now) : FACE_NONE;
     if (ring && f != FACE_NONE) {
@@ -320,8 +360,9 @@ static void _tick(lv_timer_t *t)
     if (count && v.mood == MOOD_IDLE) {
         v.hint = count;
     }
-    app_ui_face_text(ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), s_reply_txt);
+    app_ui_face_text(ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
     app_ui_face_base(f);
+    _dim(f, now);
     if (f != FACE_NONE) {
         return;                         // the labels must not change now, see app_ui_face.h
     }
@@ -335,7 +376,7 @@ static void _tick(lv_timer_t *t)
         }
     }
     _set_text(s_user, s_user_txt);
-    _set_text(s_reply, s_has_text ? s_reply_txt : v.hint);
+    _set_text(s_reply, s_has_text ? speech_sentence() : v.hint);
     _bars(v.mood, now);
     _touch_dot();
 }
@@ -402,9 +443,7 @@ int app_ui_init(void)
         s_skin = APP_UI_SKIN_FACE;
     }
     app_ui_face_mac(s_skin == APP_UI_SKIN_MAC);
-    if (env_module_instance()->getBrightness(&s_bright) == BK_OK) {
-        lcd_co5300_brightness(s_bright);
-    }
+    env_module_instance()->getBrightness(&s_bright);        // keeps the default if it was never set
     mic_level_init();
     imu_init();
     battery_init();
@@ -412,18 +451,22 @@ int app_ui_init(void)
     return BK_OK;
 }
 
-static void _show(char *dst, const char *text)
+static void _show(bool user, const char *text)
 {
+    static bool answering;              // the next sentence belongs to the same answer
+
     if (!text || !display_module_instance()->isDispReady()) {
         return;
     }
     lv_vendor_disp_lock();
-    if (dst == s_user_txt) {
-        s_reply_txt[0] = 0;             // a new question starts a new exchange
-    }
-    strncpy(dst, text, TEXT_MAX - 1);
-    if (dst == s_reply_txt) {
-        app_ui_face_speech_start();
+    bool playing = system_manager_instance()->m_system_status == SYSTEM_STATUS_PLAYING;
+    if (user) {
+        strncpy(s_user_txt, text, TEXT_MAX - 1);
+        speech_clear();                 // a new question starts a new exchange
+        answering = false;
+    } else {
+        speech_add(text, !answering || !playing || !speech_going(), lv_tick_get());
+        answering = playing;
     }
     s_has_text = true;
     s_idle_since = lv_tick_get();
@@ -432,12 +475,12 @@ static void _show(char *dst, const char *text)
 
 void app_ui_display_user_message(char *text)
 {
-    _show(s_user_txt, text);
+    _show(true, text);
 }
 
 void app_ui_display_chat_message(char *text)
 {
-    _show(s_reply_txt, text);
+    _show(false, text);
 }
 
 // The emotions the xiaozhi server sends. The others (neutral ...) keep the talking face.

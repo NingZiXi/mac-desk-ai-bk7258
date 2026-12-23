@@ -64,7 +64,7 @@ static int s_repeat;                         // send the same picture again: int
 
 static bool s_mac, s_shown_mac;
 static const char *s_caption, *s_speech;
-static uint32_t s_speech_t0;
+static int s_speech_len;
 static int s_percent = -1;
 static bool s_charging;
 static int s_count = -1;
@@ -361,13 +361,12 @@ static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
     static const int8_t shift[8][2] = {{0, 0}, {2, 1}, {3, 3}, {1, 4}, {-1, 3}, {-3, 1}, {-3, -2}, {-1, -1}};
     const int8_t *d = shift[now / SHIFT_MS % 8];
     uint32_t s = (uint32_t)((bk_aon_rtc_get_us() - s_clock_base) / 1000000 % DAY_S);
-    uint32_t t0 = (int32_t)(s_speech_t0 - s_base_t0) > 0 ? s_speech_t0 : s_base_t0;
     mac_in_t in = {
         .hour = s_clock_ok ? (int)(s / 3600) : -1, .min = s / 60 % 60,
         .battery = s_percent < 0 ? -1 : (s_percent + 12) / 25, .charging = s_charging,
         .level = s_test == FACE_NONE ? s_level : NULL,
         .caption = id == s_base ? s_caption : NULL,
-        .speech = s_speech, .speech_len = (now - t0) / FACE_STEP_MS,
+        .speech = s_speech, .speech_len = s_speech_len,
         .mood = s_mood, .gaze = t->gaze, .gx = t->gx, .gy = t->gy,
         .burst = s_burst ? (now - s_burst_t0) / (float)BURST_MS : -1,
         .bx = s_px * CELL / MAC_CELL, .by = s_py * CELL / MAC_CELL,
@@ -594,8 +593,9 @@ void app_ui_face_mac(bool on)
     s_mac = on;
 }
 
-void app_ui_face_text(const char *caption, const char *speech)
+void app_ui_face_text(const char *caption, const char *speech, int letters)
 {
+    s_speech_len = letters;
     s_caption = caption;
     s_speech = speech;
 }
@@ -615,11 +615,6 @@ void app_ui_face_refresh(void)
 {
     s_repeat = LV_MAX(s_repeat, 1);
     s_redraw = true;
-}
-
-void app_ui_face_speech_start(void)
-{
-    s_speech_t0 = lv_tick_get();
 }
 
 void app_ui_face_base(int id)
@@ -677,6 +672,11 @@ void app_ui_face_set_clock(uint32_t seconds)
 {
     s_clock_base = (int64_t)bk_aon_rtc_get_us() - (int64_t)(seconds % DAY_S) * 1000000;
     s_clock_ok = true;
+}
+
+int app_ui_face_hour(void)
+{
+    return s_clock_ok ? (int)((bk_aon_rtc_get_us() - s_clock_base) / 1000000 % DAY_S / 3600) : -1;
 }
 
 void app_ui_face_test(int id, int n)

@@ -65,6 +65,8 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
     - 语音工具（MCP，服务器每次连接时来取列表）：`ap/main/iot/iot_desk.c`。查状态（电量、音量、亮度、皮肤、倒计时）、调亮度、换皮肤、点名表演、倒计时、番茄钟、停止。不连服务器也能试：`ap_cmd mcp list`、`ap_cmd mcp self.timer.start minutes=3 label=面条`，回复打印在日志里。`mcp_server.c` 顺便修了官方的两处：出错回复的 JSON 少一个括号，调用不存在的工具时不回复
     - 倒计时：`ap/main/ui/countdown.c`，自己一个任务，到点每 3 秒响一次、最多 30 秒，点屏幕或开始对话就停；计时期间不做梦、不睡觉，断电或重启后不保留。提示音 `chime_mp3.c` 由 `scripts/gen_chime.py` 合成（需要 numpy 和 ffmpeg），为此打开了 `CONFIG_PLAYER_SERVICE_SUPPORT_ARRAY_STREAM`
     - 亮度：5～100%，存在 easyflash 的 `ui_bright`，默认 80%。屏幕在传一帧时不能收命令，所以 `lcd_co5300_brightness()` 等下一帧发送前才写寄存器 0x51
+    - 自动调暗（`app_ui_status.c` 的 `_dim`）：睡着时降到所设亮度的 25%；23 点到 7 点做梦时降到 40%；一碰、一说话就恢复。时间按服务器给的时区算。测试：`ap_cmd lcd hour 23`
+    - 回答的气泡：`ap/main/ui/speech.c`，一次回答的几句接着写，字跟着声音出来。服务器只告诉每句何时开始，所以按"0.5 秒 + 每字 0.11 秒"估计，再用每句的实际用时校准。`python out/ui/test/speech_check.py` 用串口日志里的真实回答检验；上板测 `ap_cmd lcd talk`
     - 屏幕上的时间按服务器给的时区（480 分钟，中国时间）显示
     - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
     - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms。`ap_cmd lcd speed` 复测（会关掉界面，跑完重启）

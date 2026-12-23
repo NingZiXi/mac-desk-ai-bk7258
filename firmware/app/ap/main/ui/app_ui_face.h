@@ -17,8 +17,7 @@ bool app_ui_face_show(int id, uint32_t ms);      // on top of everything, until 
 uint32_t app_ui_face_touched_at(void);          // lv_tick of the last touch, 0 = never
 
 // Texts for the little Mac; they are not copied. caption NULL: the picture's own.
-void app_ui_face_text(const char *caption, const char *speech);
-void app_ui_face_speech_start(void);            // the speech has changed: type it from the beginning
+void app_ui_face_text(const char *caption, const char *speech, int letters);    // letters of the speech to show
 
 // Battery in percent, < 0: not known. The little Mac always shows it, the big face only when it is low.
 void app_ui_face_battery(int percent, bool charging);
@@ -30,6 +29,7 @@ void app_ui_face_refresh(void);     // send a frame even if the picture stays th
 
 // The clock dream is left out until the time is known. seconds: local time of day.
 void app_ui_face_set_clock(uint32_t seconds);
+int app_ui_face_hour(void);         // 0..23, < 0: not known
 
 // For tests: show id (FACE_NONE = back to normal) and log the frame rate; n >= 0 stops the animation there.
 void app_ui_face_test(int id, int n);

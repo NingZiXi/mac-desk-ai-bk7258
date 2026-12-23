@@ -35,6 +35,7 @@
 #include "cli_app_global.h"
 #if CONFIG_LCD
 #include "display_module.h"
+#include "system_manager.h"
 #include "app_ui_face.h"
 #include "mac_draw.h"
 #include "imu_qmi8658.h"
@@ -610,6 +611,26 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
     }
     if (os_strcmp(op, "shake") == 0) {
         imu_fake_until = rtos_get_time() + 1500;
+        goto out;
+    }
+    if (os_strcmp(op, "hour") == 0 && argc > 2) {        // pretend it is that hour, until the next start
+        lv_vendor_disp_lock();
+        app_ui_face_set_clock(os_strtoul(argv[2], NULL, 10) * 3600);
+        lv_vendor_disp_unlock();
+        goto out;
+    }
+    if (os_strcmp(op, "talk") == 0) {       // an answer of three sentences, as from the server
+        static const char *const t[] = {"嗨，", "我在呢！", "有什么我可以帮你的吗？"};
+        static const uint16_t ms[] = {660, 1080, 1800};
+        volatile system_status_e *st = (volatile system_status_e *)&system_manager_instance()->m_system_status;
+        system_status_e was = *st;
+        *st = SYSTEM_STATUS_PLAYING;
+        for (int i = 0; i < 3; i++) {
+            app_ui_display_chat_message((char *)t[i]);
+            rtos_delay_milliseconds(ms[i]);
+        }
+        rtos_delay_milliseconds(argc > 2 ? 3000 : 0);
+        *st = was;
         goto out;
     }
     if (os_strcmp(op, "sense") == 0) {
