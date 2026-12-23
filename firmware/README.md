@@ -88,6 +88,25 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
 - 用[立创网页烧录工具](https://wiki.lckfb.com/storage/html/bk7258-web-flasher/)或 BKFIL 客户端，下载波特率默认 2 Mbps；偶尔失败可降到 1.5 Mbps 或 921600
 - 看日志时串口助手请关掉 RTS
 
+## 在线升级（OTA）
+
+目前只能用串口命令触发，小智服务器的自动升级没有打开（`XIAOZHI_OTA_EN`）。电脑和板子在同一个局域网：
+
+    python scripts/ota_server.py <电脑的IP>
+    ap_cmd http_ota http://<电脑的IP>:8070/ok.rbl
+
+2026-12-22 上板实测：
+
+- 完整升级两次都成功：下载 50 到 60 秒，重启后安装约 45 秒，设置和 Wi-Fi 保留。
+- 下载中断（`cut.rbl`）：旧固件不受影响，自动重启恢复（写闪存会让麦克风停掉，不重启不会恢复）。
+- 包里错一个字节（`bad.rbl`）：引导程序拒绝安装，继续运行旧固件。
+- 地址不对：马上报错，继续运行。
+- 没测：安装那 45 秒里断电。
+
+包只有校验和，没有签名，下载走普通 HTTP，所以不要用不可信的网络。
+
+触摸和 IMU 必须用 `sense/i2c_bus.c` 读写，不要直接调 `bk_i2c_memory_read()`：它超时也返回成功，之后中断还会往调用者的缓冲区里写。擦闪存时一次读取要 20 到 60 ms，原来的 20 ms 超时会踩坏 LVGL 任务的栈，升级一开始就死机。
+
 ## 引脚分配
 
 | 功能 | 网络 |

@@ -93,7 +93,7 @@ typedef enum {
 }
 
 #define USER_AGENT_NAME         "mac-desk-ai"
-#define USER_AGENT_VER          "1.0.8"
+#define USER_AGENT_VER          "1.0.9"
 
 #define DEV_WAKE_NAME            "小智"
 #define DEV_WAKE_WORD            "hello"

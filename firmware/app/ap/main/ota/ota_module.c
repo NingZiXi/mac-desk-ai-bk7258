@@ -769,14 +769,25 @@ _out:
 
 static uint8_t _ota_event_callback(evt_ota event_param)
 {
+    static uint32_t start;
+
     LOGI("ota event cb, event: %d\r\n", event_param);
 
     switch (event_param) {
     case EVT_OTA_START:
+        start = rtos_get_time();
         system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_OTA_START);
         break;
     case EVT_OTA_FAIL:
         system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_OTA_FAIL);
+        // The flash writes of a download stop the microphone after some seconds and it does not come
+        // back. The old firmware is untouched, so start it again. Not after an early failure (wrong
+        // address, no server): nothing was written then.
+        if (rtos_get_time() - start > 3000) {
+            LOGE("download broke off, restart\r\n");
+            rtos_delay_milliseconds(200);
+            bk_reboot();
+        }
         break;
     default:
         break;

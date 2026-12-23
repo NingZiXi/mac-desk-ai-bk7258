@@ -4,11 +4,11 @@
 #include <os/os.h>
 #include <components/log.h>
 #include <driver/gpio.h>
-#include <driver/i2c.h>
 #include "gpio_driver.h"
 #include "driver/drv_tp.h"
 
 #include "common.h"
+#include "i2c_bus.h"
 #include "touch_cst820.h"
 
 #define TAG "touch"
@@ -25,23 +25,11 @@ static bool s_pressed;
 
 static bk_err_t _reg(uint8_t reg, uint8_t *data, uint32_t len, bool write)
 {
-    i2c_mem_param_t p = {
-        .dev_addr = CST820_ADDR,
-        .mem_addr = reg,
-        .mem_addr_size = I2C_MEM_ADDR_SIZE_8BIT,
-        .data = data,
-        .data_size = len,
-        .timeout_ms = 20,
-    };
-    return write ? bk_i2c_memory_write(TOUCH_I2C_ID, &p) : bk_i2c_memory_read(TOUCH_I2C_ID, &p);
+    return i2c_bus_reg(CST820_ADDR, reg, data, len, write);
 }
 
 int touch_cst820_init(void)
 {
-    i2c_config_t cfg = {
-        .baud_rate = 400000,
-        .addr_mode = I2C_ADDR_MODE_7BIT,
-    };
     uint8_t id[3] = {0};
     uint8_t on = 1;
 
@@ -56,8 +44,7 @@ int touch_cst820_init(void)
     bk_gpio_set_output_high(TOUCH_RST_GPIO);
     rtos_delay_milliseconds(100);
 
-    bk_i2c_driver_init();
-    bk_i2c_init(TOUCH_I2C_ID, &cfg);
+    i2c_bus_init();
 
     bk_err_t ret = _reg(REG_CHIP_ID, id, sizeof(id), false);
     if (ret != BK_OK) {

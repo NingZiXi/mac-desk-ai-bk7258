@@ -117,7 +117,7 @@ endif()
 
 if (CONFIG_LCD)
     list(APPEND incs ./main/ui ./main/sense)
-    list(APPEND srcs ./main/sense/mic_level.c ./main/sense/imu_qmi8658.c ./main/sense/battery.c)
+    list(APPEND srcs ./main/sense/mic_level.c ./main/sense/i2c_bus.c ./main/sense/imu_qmi8658.c ./main/sense/battery.c)
     if (CONFIG_PROTOCOL_IOT_MCP)
         list(APPEND srcs ./main/iot/iot_desk.c)
     endif()

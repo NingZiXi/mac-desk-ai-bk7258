@@ -2,9 +2,9 @@
 #include <math.h>
 #include <os/os.h>
 #include <components/log.h>
-#include <driver/i2c.h>
 
 #include "common.h"
+#include "i2c_bus.h"
 #include "imu_qmi8658.h"
 
 #define TAG "imu"
@@ -31,11 +31,7 @@ static bool s_ready;
 
 static bk_err_t _reg(uint8_t reg, uint8_t *data, uint32_t len, bool write)
 {
-    i2c_mem_param_t p = {
-        .dev_addr = IMU_ADDR, .mem_addr = reg, .mem_addr_size = I2C_MEM_ADDR_SIZE_8BIT,
-        .data = data, .data_size = len, .timeout_ms = 20,
-    };
-    return write ? bk_i2c_memory_write(TOUCH_I2C_ID, &p) : bk_i2c_memory_read(TOUCH_I2C_ID, &p);
+    return i2c_bus_reg(IMU_ADDR, reg, data, len, write);
 }
 
 static bk_err_t _write(uint8_t reg, uint8_t v)
