@@ -1,4 +1,4 @@
-// See face_draw.h. Names and numbers follow the reference code in out/ui/pix.src.html (bigFace, DREAM).
+// See face_draw.h. Names and numbers follow the reference code in ui-design/pix.src.html (bigFace, DREAM).
 #include <math.h>
 #include <string.h>
 #include "face_draw.h"

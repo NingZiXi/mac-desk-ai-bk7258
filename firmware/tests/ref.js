@@ -1,5 +1,5 @@
 // runs the design page's own code and writes the same cells: node ref.js out.bin name:n ...
-const fs=require("fs"),html=fs.readFileSync(__dirname+"/../pix.src.html","utf8");
+const fs=require("fs"),html=fs.readFileSync(__dirname+"/../ui-design/pix.src.html","utf8");
 let src=html.split("<script>")[1].split("</script>")[0];
 src=src.replace("/*TXT*/{}",'new Proxy({},{get:()=>[" "]})');src=src.slice(0,src.indexOf('const dcv=document'))+"\nreturn {render,bigFace,DREAM,G,BY,setGaze:g=>{gaze=g}}";
 const RD=Date;global.Date=class extends RD{constructor(){super(2026,0,1,14,32,20)}};

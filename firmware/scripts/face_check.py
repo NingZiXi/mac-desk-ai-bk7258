@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shows every picture of the face skin on the board, reads the frame buffer back and compares it with the
-design page (out/ui/pix.src.html), cell by cell. Pictures go to out/faces_board.png.
+design page (ui-design/pix.src.html), cell by cell. Pictures go to out/faces_board.png.
   face_check.py [name:n ...]"""
 import os, re, subprocess, sys, time
 from PIL import Image
@@ -34,8 +34,8 @@ try:
     send('ap_cmd lcd face none'); time.sleep(1)
 finally:
     mon.kill()
-ref = os.path.join(out, 'ui', 'test', 'j.bin')
-subprocess.run(['node', os.path.join(out, 'ui', 'test', 'ref.js'), ref] + todo, check=True)
+ref = os.path.join(here, '..', 'tests', 'j.bin')
+subprocess.run(['node', os.path.join(here, '..', 'tests', 'ref.js'), ref] + todo, check=True)
 j = open(ref, 'rb').read()
 pal = [(0, 0, 0), (243, 236, 219), (141, 135, 120), (255, 107, 94), (255, 0, 255)]
 im = Image.new('RGB', (9 * 119, -(-len(todo) // 9) * 119), (90, 90, 90))

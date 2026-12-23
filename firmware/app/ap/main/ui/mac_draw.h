@@ -6,7 +6,7 @@
 // The pictures of the "little Mac" skin on a grid of 230x230 cells: the machine itself is an actor that
 // leans, jumps, stretches and walks. States and emotions have the same names as in the big face; idle it
 // plays little acts, later whole scenes. Plain C like face_draw.h; look at them on a PC with
-// out/ui/test/mac_sheet.py.
+// tests/mac_sheet.py.
 
 #define MAC_S           230
 #define FONT_PIX_ROWS   18

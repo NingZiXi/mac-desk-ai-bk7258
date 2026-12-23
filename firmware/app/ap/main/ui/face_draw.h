@@ -5,7 +5,7 @@
 
 // The pictures of the "big face" skin: 22 faces and 14 dreams on a grid of 115x115 cells.
 // Plain C without any board or LVGL dependency, so it can be compared with the design on a PC
-// (out/ui/test/run.py; the design is out/ui/mac.html).
+// (tests/face_test.py; the design is ui-design/mac.html).
 
 #define FACE_S          115         // cells per side
 #define FACE_STEP_MS    110         // one animation step of the design

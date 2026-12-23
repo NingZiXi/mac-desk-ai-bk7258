@@ -1,6 +1,21 @@
 # 固件
 
-开发中。本目录以 [MIT](LICENSE) 授权。
+当前版本 1.0.9，语音对话、两套皮肤、触摸、摇晃、倒计时和在线升级都已在板上测试。我们写的部分以 [MIT](LICENSE) 授权，官方方案和第三方库各有许可证，见 [THIRD_PARTY.md](../THIRD_PARTY.md)。
+
+| 目录 | 内容 |
+| ---- | ---- |
+| `app/` | 固件源码 |
+| `scripts/` | 编译、烧录、看日志、生成字库和提示音、上板核对画面 |
+| `tests/` | 不用板子的[电脑端测试](tests/README.md) |
+| `ui-design/` | 两套皮肤的[设计稿](ui-design/README.md)，浏览器直接打开 |
+| `out/`、`tools/` | 编译结果和烧录工具，不进仓库 |
+
+## 第一次使用
+
+1. 编译并烧录（见下面两节），第一次要连提示音一起烧：`flash.ps1 -Fs`
+2. 屏幕显示等待配网时，用手机连上名为 `BEKEN_SSID` 的热点（没有密码），浏览器打开 `http://192.168.188.1`，填 Wi-Fi 名称和密码。名称不能是中文，只支持 2.4 GHz。以后想换网络，长按按键重新配网
+3. 联网后按提示的验证码，在[小智控制台](https://xiaozhi.me)添加设备
+4. 按一下按键开始聊天
 
 基于立创·开源 BK7258 模组的 SDK，开发环境与烧录方法见[立创 BK7258 文档](https://wiki.lckfb.com/zh-hans/bk7258md/basic/programming-environment-setup.html)。
 
@@ -8,14 +23,14 @@
 
 软件基于博通官方的小智方案 [bekencorp/smp_ai_xiaozhi](https://gitee.com/bekencorp/smp_ai_xiaozhi)（`projects/xiaozhi`），配合 Armino SMP SDK [bk_avdk_smp](https://github.com/bekencorp/bk_avdk_smp)。两者必须用同一个版本标签，目前用 `release/v3.1.1.9`。
 
-在 Windows 的 WSL Ubuntu（24.04 实测）里编译：
+在 Windows 的 WSL Ubuntu（24.04 实测）里编译。在仓库根目录运行：
 
 ```powershell
-wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/wsl_setup.sh
+wsl -d Ubuntu -u root -- bash firmware/scripts/wsl_setup.sh
 ```
 
 ```powershell
-wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build.sh
+wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
 ```
 
 - `wsl_setup.sh` 只需运行一次。它会：
@@ -55,9 +70,9 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
         - 待机时轮流演 8 个小动作；待机 20 秒后开始演 14 幕小剧场，每幕 9 秒，中间回桌面 5 秒，点一下跳到下一幕；10 分钟后睡着
         - 分部位触摸：眼睛、屏幕其余部分、软驱、红心标志、机身、键盘、鼠标各有反应。说话时气泡不让位，服务器发来的情绪直接长在说话的脸上
         - 有状态栏、说明文字和逐字显示回答的气泡。像素字库 `font_pix16.c` 由 `scripts/gen_font_pix.py` 从思源黑体生成；画面里新写的字若不在字库，加到 `scripts/font_chars.py`
-        - 改完先在电脑上看：`python out/ui/test/mac_sheet.py 图.png 列数 walk:20 idle:68 ...`，输出名用 `.gif` 就是动图；上板核对用 `python scripts/mac_check.py [名字:步数 ...]`，点阵多的画面读回很慢。测气泡用 `ap_cmd lcd say <文字>` 再 `lcd face talk`
-    - 大表情皮肤：整屏就是一张脸，设计稿和参考代码是 `out/ui/mac.html`。
-        - `face_draw.c`：22 个表情和 14 个梦的画法，115×115 格，不依赖板子。改完先在电脑上跑 `python out/ui/test/run.py`，和设计稿逐格对比；上板后用 `python scripts/face_check.py` 读回帧缓冲再比一次，合成图在 `out/faces_board.png`
+        - 改完先在电脑上看：`python tests/mac_sheet.py 图.png 列数 walk:20 idle:68 ...`，输出名用 `.gif` 就是动图；上板核对用 `python scripts/mac_check.py [名字:步数 ...]`，点阵多的画面读回很慢。测气泡用 `ap_cmd lcd say <文字>` 再 `lcd face talk`
+    - 大表情皮肤：整屏就是一张脸，设计稿和参考代码是 `ui-design/mac.html`。
+        - `face_draw.c`：22 个表情和 14 个梦的画法，115×115 格，不依赖板子。改完先在电脑上跑 `python tests/face_test.py`，和设计稿逐格对比；上板后用 `python scripts/face_check.py` 读回帧缓冲再比一次，合成图在 `out/faces_board.png`
         - `app_ui_face.c`：播放、触摸反应、画面过渡。帧不经过 LVGL（SDK 直写模式每帧要多复制整屏），两块帧缓冲轮流直接送屏，30 帧/秒；画面没变就不发。显示表情时不能改 LVGL 的控件，否则 LVGL 会画到表情上面
         - `app_ui_status.c`：设备状态和服务器情绪对应哪个表情。待机 20 秒开始做梦，10 分钟后睡着，碰一下醒来。等待配网、配网中、等待激活时仍是文字页
         - 命令：`ap_cmd lcd face <名字|auto|none> [步数]`、`lcd emo <情绪>`、`lcd touch x y [dx ms]`（模拟手指）、`lcd cells`
@@ -66,7 +81,7 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
     - 倒计时：`ap/main/ui/countdown.c`，自己一个任务，到点每 3 秒响一次、最多 30 秒，点屏幕或开始对话就停；计时期间不做梦、不睡觉，断电或重启后不保留。提示音 `chime_mp3.c` 由 `scripts/gen_chime.py` 合成（需要 numpy 和 ffmpeg），为此打开了 `CONFIG_PLAYER_SERVICE_SUPPORT_ARRAY_STREAM`
     - 亮度：5～100%，存在 easyflash 的 `ui_bright`，默认 80%。屏幕在传一帧时不能收命令，所以 `lcd_co5300_brightness()` 等下一帧发送前才写寄存器 0x51
     - 自动调暗（`app_ui_status.c` 的 `_dim`）：睡着时降到所设亮度的 25%；23 点到 7 点做梦时降到 40%；一碰、一说话就恢复。时间按服务器给的时区算。测试：`ap_cmd lcd hour 23`
-    - 回答的气泡：`ap/main/ui/speech.c`，一次回答的几句接着写，字跟着声音出来。服务器只告诉每句何时开始，所以按"0.5 秒 + 每字 0.11 秒"估计，再用每句的实际用时校准。`python out/ui/test/speech_check.py` 用串口日志里的真实回答检验；上板测 `ap_cmd lcd talk`
+    - 回答的气泡：`ap/main/ui/speech.c`，一次回答的几句接着写，字跟着声音出来。服务器只告诉每句何时开始，所以按"0.5 秒 + 每字 0.11 秒"估计，再用每句的实际用时校准。`python tests/speech_check.py` 用串口日志里的真实回答检验；上板测 `ap_cmd lcd talk`
     - 屏幕上的时间按服务器给的时区（480 分钟，中国时间）显示
     - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
     - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms
@@ -85,7 +100,8 @@ wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build
 ## 烧录
 
 - USB-C 接电脑，**电源开关拨到开**（CH340N 由板上 3.3 V 供电，关机时识别不到串口）
-- 用[立创网页烧录工具](https://wiki.lckfb.com/storage/html/bk7258-web-flasher/)或 BKFIL 客户端，下载波特率默认 2 Mbps；偶尔失败可降到 1.5 Mbps 或 921600
+- 命令行：把博通 BKFIL（V2.1.12.1）解压到 `firmware/tools/bkfil/`，运行 `powershell -ExecutionPolicy Bypass -File firmware/scripts/flash.ps1`，串口会自动找；加 `-Fs` 连提示音一起烧
+- 也可以用[立创网页烧录工具](https://wiki.lckfb.com/storage/html/bk7258-web-flasher/)或 BKFIL 客户端，下载波特率默认 2 Mbps；偶尔失败可降到 1.5 Mbps 或 921600
 - 看日志时串口助手请关掉 RTS
 
 ## 在线升级（OTA）

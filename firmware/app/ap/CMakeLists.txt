@@ -58,7 +58,6 @@ set(priv_req
     psa_mbedtls
     paho-mqtt
     wanson
-    wanson_armino
     bk_video_player
     bk_app_camera
     bk_app_audio

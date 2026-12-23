@@ -1,10 +1,10 @@
 # compares the firmware's C pictures with the design's JavaScript, cell by cell
 import subprocess,os,sys
-here=os.path.dirname(os.path.abspath(__file__)); ui=os.path.join(here,'..','..','..','app','ap','main','ui')
+here=os.path.dirname(os.path.abspath(__file__)); ui=os.path.join(here,'..','app','ap','main','ui')
 F="boot idle listen think talk happy sleep off wink love laugh shock shy cool sad cry angry dizzy pet eat ouchL ouchR".split()
 D="planet fall giant hole train fish garden melt blocks snake pong clock kaleido ghost".split()
 exe=os.path.join(here,'host.exe')
-subprocess.run(['D:/MinGW/mingw64/bin/gcc','-O2','-Wall','-Wextra','-I',ui,os.path.join(here,'host.c'),*[os.path.join(ui,f) for f in('face_draw.c',)],'-o',exe,'-lm'],check=True)
+subprocess.run([os.environ.get('CC', 'gcc'),'-O2','-Wall','-Wextra','-I',ui,os.path.join(here,'host.c'),*[os.path.join(ui,f) for f in('face_draw.c',)],'-o',exe,'-lm'],check=True)
 bad=0
 for ids,ns in((F,list(range(0,151))),(D,[i*1.37 for i in range(0,125)])):
     for i in ids:

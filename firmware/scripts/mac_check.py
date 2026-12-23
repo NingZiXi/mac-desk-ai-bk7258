@@ -6,7 +6,7 @@ from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, '..', 'out'); S = 230
 todo = sys.argv[1:] or "boot:39 idle:39 listen:39 think:39 talk:20 happy:10 sleep:39 off:39 walk:20 droste:9 cascade:40 globe:50".split()
 log, cmd = os.path.join(out, 'serial.log'), os.path.join(out, 'serial_cmd.txt')
-exe, palf = os.path.join(out, 'ui', 'test', 'mac_host.exe'), os.path.join(out, 'ui', 'test', 'pal.bin')     # run mac_sheet.py first
+exe, palf = os.path.join(here, '..', 'tests', 'mac_host.exe'), os.path.join(here, '..', 'tests', 'pal.bin')     # run mac_sheet.py first
 subprocess.run([exe, palf], check=True); P = open(palf, 'rb').read(); P = [tuple(P[i:i + 3]) for i in range(0, len(P), 3)]
 def c565(p): return (p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3
 BAD = len(P); COL = {c565(p): i for i, p in reversed(list(enumerate(P)))}
@@ -38,7 +38,7 @@ try:
     send('ap_cmd lcd face none'); send('ap_cmd lcd skin face'); time.sleep(1)
 finally:
     mon.kill()
-test = os.path.join(out, 'ui', 'test'); ref = os.path.join(test, 'm.bin')
+test = os.path.join(here, '..', 'tests'); ref = os.path.join(test, 'm.bin')
 subprocess.run([sys.executable, os.path.join(test, 'mac_sheet.py'), os.path.join(out, 'mac_pc.png'), '4'] + ['+' + e for e in todo], check=True)
 j = open(ref, 'rb').read()
 pal = P + [(255, 0, 255)]

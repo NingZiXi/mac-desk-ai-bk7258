@@ -8,7 +8,7 @@ $fw    = Split-Path -Parent $PSScriptRoot
 $out   = Join-Path $fw 'out'
 $tool  = Join-Path $fw 'tools\bkfil\BEKEN_BKFIL_V2.1.12.1_20250424\bk_loader.exe'
 $pause = Join-Path $out 'serial_pause'
-if (-not (Test-Path $tool)) { throw "bk_loader not found: $tool" }
+if (-not (Test-Path $tool)) { throw "bk_loader not found: $tool. Download Beken's BKFIL (V2.1.12.1) and unpack it into firmware\tools\bkfil." }
 if (-not $Port) {
     $dev = Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPDeviceID -match 'VID_1A86' -and $_.Name -match '\((COM\d+)\)' } | Select-Object -First 1
     if (-not $dev) { throw 'CH340 serial port not found: is the board plugged in and switched on?' }

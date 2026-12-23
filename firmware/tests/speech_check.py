@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Replays the answers in out/serial.log through speech.c: when does the last letter of a sentence appear, against when it ended."""
 import os, re, statistics as S, subprocess
-here = os.path.dirname(os.path.abspath(__file__)); ui = os.path.join(here, '../../../app/ap/main/ui'); exe = os.path.join(here, 'speech_host.exe')
-subprocess.run(['D:/MinGW/mingw64/bin/gcc', '-O2', '-Wall', '-Wextra', '-I', ui, '-o', exe, os.path.join(here, 'speech_host.c'), os.path.join(ui, 'speech.c')], check=True)
+here = os.path.dirname(os.path.abspath(__file__)); ui = os.path.join(here, '../app/ap/main/ui'); exe = os.path.join(here, 'speech_host.exe')
+subprocess.run([os.environ.get('CC', 'gcc'), '-O2', '-Wall', '-Wextra', '-I', ui, '-o', exe, os.path.join(here, 'speech_host.c'), os.path.join(ui, 'speech.c')], check=True)
 ev = []
-for l in open(os.path.join(here, '../../serial.log'), 'rb').read().decode('utf8', 'replace').splitlines():
+for l in open(os.path.join(here, '../out/serial.log'), 'rb').read().decode('utf8', 'replace').splitlines():
     m = re.search(r'ws:I\((\d+)\).*recv text:\{"type":"tts","state":"(\w+)"(?:,"text":"((?:[^"\\]|\\.)*)")?', l)
     if m and m[2] != 'sentence_end': ev.append((int(m[1]), m[2], m[3] or ''))
 inp, want, first = [], [], True

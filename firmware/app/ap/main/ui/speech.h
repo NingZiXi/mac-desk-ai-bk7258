@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 // The answer as it is spoken: collects its sentences and tells how many letters have been said by now.
-// Plain C; compare with recorded answers on a PC: out/ui/test/speech_check.py
+// Plain C; compare with recorded answers on a PC: tests/speech_check.py
 
 void speech_clear(void);
 void speech_add(const char *sentence, bool first, uint32_t now_ms);     // when its sound starts; first: of an answer

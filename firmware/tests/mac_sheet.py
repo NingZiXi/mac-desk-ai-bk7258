@@ -2,9 +2,9 @@
 """Contact sheet of little Mac pictures: mac_sheet.py out.png columns name:n ...  (or out.gif 1 name to see it move)"""
 import os, subprocess, sys
 from PIL import Image
-here = os.path.dirname(os.path.abspath(__file__)); ui = os.path.join(here, '../../../app/ap/main/ui'); N = 230
+here = os.path.dirname(os.path.abspath(__file__)); ui = os.path.join(here, '../app/ap/main/ui'); N = 230
 exe = os.path.join(here, 'mac_host.exe')
-subprocess.run(['D:/MinGW/mingw64/bin/gcc', '-O2', '-Wall', '-Wno-missing-braces', '-I', ui, '-o', exe, os.path.join(here, 'mac_host.c')] +
+subprocess.run([os.environ.get('CC', 'gcc'), '-O2', '-Wall', '-Wno-missing-braces', '-I', ui, '-o', exe, os.path.join(here, 'mac_host.c')] +
                [os.path.join(ui, f) for f in ('mac_draw.c', 'face_draw.c', 'font_pix16.c')] + ['-lm'], check=True)
 out, cols, todo = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
 gif = out.endswith('.gif')

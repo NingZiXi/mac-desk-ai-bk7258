@@ -21,7 +21,7 @@
 
 ### 打印
 
-`print/mac_enclosure_A1_PLA.3mf` 是摆好盘的拓竹工程：A1、0.4 喷嘴、0.20 mm Standard、PLA、纹理 PEI 板。2026-12-22 按当前 4 个 STL 重新摆盘（底座地板朝下、上壳顶朝下、面框和按键正面朝下），不加支撑，还没切片；旧版留在 `print/mac_enclosure_A1_PLA.2026-12-15.3mf` 和 `print/mac_enclosure_A1_PLA.old.3mf`。
+`print/mac_enclosure_A1_PLA.3mf` 是摆好盘的拓竹工程：A1、0.4 喷嘴、0.20 mm Standard、PLA、纹理 PEI 板。2026-12-22 按当前 4 个 STL 重新摆盘（底座地板朝下、上壳顶朝下、面框和按键正面朝下），不加支撑。打开后需要自己切片；这一版还没有打印验证。
 
 | 零件 | 摆放 | 支撑 |
 | ---- | ---- | ---- |

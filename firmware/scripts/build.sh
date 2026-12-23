@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build firmware/app (our port of Beken's xiaozhi project) in WSL and copy the images to firmware/out/.
-# Usage (from Windows):  wsl -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build.sh [clean]
+# Usage (from Windows):  wsl -d Ubuntu -- bash firmware/scripts/build.sh [clean]   (in the repository folder)
 #
 # The sources live in this repo (firmware/app). They are mirrored into the xiaozhi solution tree in WSL
 # (~/armino/smp_ai_xiaozhi/projects/mac) because building on the Linux file system is much faster

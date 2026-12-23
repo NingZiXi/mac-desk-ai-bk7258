@@ -2,9 +2,9 @@
 # build, flash, then run serial commands: bf.sh "cmd1" "cmd2" ...   (log: out/last.txt)
 cd "$(dirname "$0")/.."
 if [ "$1" != "-n" ]; then
-MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -- bash /mnt/f/workspace/mac-desk-ai-bk7258/firmware/scripts/build.sh </dev/null > out/build.log 2>&1
+wsl.exe -d Ubuntu -- bash scripts/build.sh </dev/null > out/build.log 2>&1
 grep -n "error:\|Build failed" out/build.log && exit 1
-powershell.exe -ExecutionPolicy Bypass -File 'F:\workspace\mac-desk-ai-bk7258\firmware\scripts\flash.ps1' 2>&1 | tail -1
+powershell.exe -ExecutionPolicy Bypass -File 'scripts\flash.ps1' 2>&1 | tail -1
 B=16
 else shift; B=20; fi
 rm -f out/serial_cmd.txt; n=$(wc -l < out/serial.log)
