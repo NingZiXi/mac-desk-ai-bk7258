@@ -4,7 +4,7 @@
 #include "face_draw.h"
 #include "mac_draw.h"
 
-// Plays the skins "big face" (pictures: face_draw.h) and "little Mac" (mac_draw.h) over the whole
+// Plays the skins "big face" (pictures: big_face.inc, dreams: face_draw.h) and "little Mac" (mac_draw.h) over the whole
 // screen: what to show, touch reactions, transitions. Call everything with the LVGL lock held.
 // While a face is shown nothing may change the LVGL screen: LVGL would draw over it.
 

@@ -27,8 +27,8 @@
 #define LOGE(...) BK_LOGE(TAG, ##__VA_ARGS__)
 
 #define S               FACE_S
-#define CELL            4                   // screen pixels per cell of the big face
-#define MAC_CELL        2                   // and of the little Mac
+#define CELL            4                   // screen pixels per cell of the dreams, and of touches
+#define MAC_CELL        2                   // and of the little Mac and the big face
 #define TICK_MS         5
 #define DREAM_STEPS     82                  // each dream in FACE_AUTO, 9 s
 #define CUT_MS          420                 // one picture dissolves into the next
@@ -39,6 +39,8 @@
 #define LOW_PERCENT     15
 #define SHIFT_MS        60000               // the Mac moves a little this often, against burn-in
 #define IDLE_STEPS      44                  // the Mac is at home this long between two scenes
+#define HOME_STEPS      56                  // the same for the big face: one act
+#define HOME_FROM       34                  // it starts shortly before the act
 #define BURST_MS        450                 // sparks where the Mac was tapped
 #define STAT_MS         5000
 #define FRAME_TX_MS     45                  // longer than one frame takes: up to 17 ms for TE + 24 ms on the wire
@@ -52,7 +54,7 @@ static bool s_first;
 static lv_timer_t *s_timer;
 static int s_side = S;                      // cells per side of the picture on the screen
 static uint8_t *s_cells;                    // the new picture
-static uint8_t *s_small, *s_large;          // s_cells for the big face (fast memory) and the Mac
+static uint8_t *s_small, *s_large;          // s_cells for the dreams (fast memory) and the rest
 static uint8_t *s_last;                     // the one on the screen
 static uint8_t *s_in_fb[2];                 // the pictures the two frame buffers hold
 static int s_in_side[2];                    // their cells per side, 0 = something else
@@ -63,7 +65,7 @@ static uint32_t s_base_t0, s_act_t0, s_act_until, s_show_t0, s_show_until, s_tes
 static int s_test_n;
 static int s_repeat;                         // send the same picture again: into both frame buffers, for dumps
 
-static bool s_mac, s_shown_mac;             // s_mac: the little Mac draws, by choice of the skin or for a page
+static bool s_mac, s_shown_mac;             // s_mac: the little Mac, by choice of the skin or for a page; else the big face
 static bool s_mac_skin;
 static const char *s_caption, *s_speech, *s_hot_spot, *s_code;
 static int s_speech_len;
@@ -360,9 +362,14 @@ static int _pick(uint32_t now, float *n)
     } else if (id > FACE_AUTO) {
         id = FACE_IDLE;
     } else if (id == FACE_AUTO) {
-        uint32_t each = DREAM_STEPS * FACE_STEP_MS;
-        id = _dream_at(ms / each);
+        uint32_t each = (DREAM_STEPS + HOME_STEPS) * FACE_STEP_MS, i = ms / each;
         ms %= each;
+        if (ms < DREAM_STEPS * FACE_STEP_MS) {
+            id = _dream_at(i);
+        } else {
+            id = FACE_IDLE;
+            ms -= (DREAM_STEPS - HOME_FROM) * FACE_STEP_MS;
+        }
     }
     *n = s_test != FACE_NONE && s_test_n >= 0 ? s_test_n : ms / (float)FACE_STEP_MS;
     return id;
@@ -386,7 +393,7 @@ static void _stat(uint32_t now)
     s_frames = s_calc_us = s_blit_us = s_wait_us = s_calc_max = 0;
 }
 
-static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
+static void _draw_fine(int id, float n, const face_in_t *t, uint32_t now)
 {
     static const int8_t shift[8][2] = {{0, 0}, {2, 1}, {3, 3}, {1, 4}, {-1, 3}, {-3, 1}, {-3, -2}, {-1, -1}};
     static mac_muyu_t fish;
@@ -413,11 +420,19 @@ static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
         in.dx = d[0];
         in.dy = d[1];
     }
-    mac_draw(id, n, &in, s_cells);
-    if (id == FACE_SLEEP) {                 // all night: as dark as the big face
+    (s_mac ? mac_draw : big_draw)(id, n, &in, s_cells);
+    if (id == FACE_SLEEP) {                 // all night: dark
         for (int i = 0; i < MAC_S * MAC_S; i++) {
             s_cells[i] = mac_dim(s_cells[i]);
         }
+    }
+}
+
+static void _box(int x, int y, int w, int h, uint8_t c)     // on the grid of the dreams, whatever the picture has
+{
+    const int k = s_side / S;
+    for (int i = y * k; i < (y + h) * k; i++) {
+        memset(s_cells + i * s_side + x * k, c, w * k);
     }
 }
 
@@ -429,7 +444,7 @@ static void _low_battery(int n)             // small red sign on the big face
     for (int y = 0; y < 6; y++) {
         for (int x = 0; x < 13; x++) {
             bool on = x == 12 ? y > 1 && y < 4 : y == 0 || y == 5 || x == 0 || x == 11 || (x < 4 && x > 1 && y > 1 && y < 4);
-            s_cells[(9 + y) * S + 12 + x] = on ? CELL_RED : CELL_BG;
+            _box(12 + x, 9 + y, 1, 1, on ? CELL_RED : CELL_BG);
         }
     }
 }
@@ -455,15 +470,15 @@ static void _count(int left)                // minutes and seconds
         for (int i = 0; i < 15 * k * k; i++) {
             int x = i % (3 * k), y = i / (3 * k);
             if (font[d[c]] >> (14 - y / k * 3 - x / k) & 1) {
-                s_cells[(y0 + y) * S + x0 + c * 4 * k + x] = CELL_DIM;
+                _box(x0 + c * 4 * k + x, y0 + y, 1, 1, CELL_DIM);
             }
         }
     }
 }
 
-static void _keep_old(void)                 // the picture on the screen becomes the one that dissolves
+static void _keep_old(bool fine)                 // the picture on the screen becomes the one that dissolves
 {
-    int side = s_mac ? MAC_S : S;
+    int side = fine ? MAC_S : S;
 
     for (int y = 0, i = 0; y < side; y++) {
         const uint8_t *row = s_last + y * s_side / side * s_side;
@@ -472,7 +487,7 @@ static void _keep_old(void)                 // the picture on the screen becomes
         }
     }
     s_side = side;
-    s_cells = s_mac ? s_large : s_small;
+    s_cells = fine ? s_large : s_small;
     memcpy(s_last, s_prev, side * side);
 }
 
@@ -486,8 +501,9 @@ static void _tick(lv_timer_t *timer)
 
     _touch(now, &in);
     int id = _pick(now, &n);
+    bool fine = s_mac || !face_is_dream(id);            // the dreams have larger cells
     if (id != s_shown || s_mac != s_shown_mac) {
-        _keep_old();
+        _keep_old(fine);
         s_shown_mac = s_mac;
         s_cut_t0 = now;
         s_shown = id;
@@ -511,8 +527,8 @@ static void _tick(lv_timer_t *timer)
     if (cut < 1) {
         s_redraw = true;
     }
-    // The Mac moves smoothly (16: a new position in every frame), but leaves time for the audio while it listens and talks
-    int part = !s_mac || id == FACE_SLEEP ? 1 : id == FACE_LISTEN || id == FACE_TALK ? 2 : id == MAC_CHARGE && s_sea.quiet > .9f ? 1 : 16;
+    // It moves smoothly (16: a new position in every frame), but leaves time for the audio while it listens and talks
+    int part = id == FACE_SLEEP ? (s_mac ? 1 : 2) : id == FACE_LISTEN || id == FACE_TALK ? 2 : id == MAC_CHARGE && s_sea.quiet > .9f ? 1 : 16;
     int step = (int)(n * part);
     if (s_burst) {
         s_burst = now - s_burst_t0 < BURST_MS;
@@ -533,18 +549,20 @@ static void _tick(lv_timer_t *timer)
         in.hour = s / 3600;
         in.min = s / 60 % 60;
         in.sec = s % 60;
-    } else if ((id != FACE_IDLE || s_mac) && !s_redraw && step == last_n && in.gaze == last_in.gaze &&
+    } else if (!s_redraw && step == last_n && in.gaze == last_in.gaze &&
                in.gx == last_in.gx && in.gy == last_in.gy) {
-        return;                             // faces move in whole steps, idle follows its pointer smoothly
+        return;
     }
     last_in = in;
     last_n = step;
 
     uint64_t t = bk_aon_rtc_get_us();
-    if (s_mac) {
-        _draw_mac(id, step / (float)part, &in, now);
+    if (fine) {
+        _draw_fine(id, step / (float)part, &in, now);
     } else {
         face_draw(id, n, &in, s_cells);
+    }
+    if (!s_mac) {
         if (s_test == FACE_NONE) {
             _low_battery((int)n);
             if (s_count >= 0 && id == FACE_IDLE) {

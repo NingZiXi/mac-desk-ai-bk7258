@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Shows every picture of the face skin on the board, reads the frame buffer back and compares it with the
+"""Shows the dreams of the face skin on the board, reads the frame buffer back and compares it with the
 design page (ui-design/pix.src.html), cell by cell. Pictures go to out/faces_board.png.
   face_check.py [name:n ...]"""
 import os, re, subprocess, sys, time
 from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, '..', 'out'); S = 115
-F = "boot:39 idle:39 listen:39 think:39 talk:39 happy:39 sleep:39 off:2 wink:39 love:39 laugh:39 shock:39 shy:20 cool:39 sad:39 cry:39 angry:15 dizzy:39 pet:39 eat:12 ouchL:3 ouchR:3 "
 D = "planet:10 fall:20 giant:39 hole:60 train:39 fish:70 garden:80 melt:60 blocks:55 snake:60 pong:50 clock:39 kaleido:39 ghost:39"
-todo = sys.argv[1:] or (F + D).split()
+todo = sys.argv[1:] or D.split()
 log, cmd = os.path.join(out, 'serial.log'), os.path.join(out, 'serial_cmd.txt')
 
 def send(c):

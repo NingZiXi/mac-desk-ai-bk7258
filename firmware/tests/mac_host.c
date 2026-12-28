@@ -63,7 +63,23 @@ int main(int c, char **v)
             }
             sea.leave = leave;
         }
-        mac_draw(mac_by_name(name), n, &in, cells);
+        if (*name == '*') {                 // the big face, played up to step n
+            static int before = -1;
+            static float at;
+            int id = mac_by_name(name + 1);
+            in.speech_len = 0;
+            in.mood = getenv("MAC_MOOD") ? mac_by_name(getenv("MAC_MOOD")) : 0;
+            for (float k = id == before && n > at && n - at < 6 ? at + .25f : n > 20 ? n - 20 : 0; k < n; k += .25f) {
+                big_draw(id, k, &in, cells);
+                big_visit(0);
+            }
+            big_draw(id, n, &in, cells);
+            big_visit(0);
+            before = id;
+            at = n;
+        } else {
+            mac_draw(mac_by_name(name), n, &in, cells);
+        }
         fwrite(cells, 1, sizeof(cells), f);
     }
     fclose(f);

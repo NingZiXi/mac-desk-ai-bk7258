@@ -2242,6 +2242,8 @@ static void _parade(float fn)               // all in step, except one
 
 // ---- interface ----
 
+#include "big_face.inc"
+
 static const char *const s_names[] = {
 #define X(id, name) name,
     MAC_SCENES(X)

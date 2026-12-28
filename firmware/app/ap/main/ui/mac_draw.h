@@ -77,6 +77,10 @@ typedef struct {
 // id: any face up to FACE_OUCH_R or a scene; n: animation time in steps of FACE_STEP_MS
 void mac_draw(int id, float n, const mac_in_t *in, uint8_t *cells);
 
+// The "big face" skin on the same grid: only a face, see big_face.inc. It remembers the picture before.
+void big_draw(int id, float n, const mac_in_t *in, uint8_t *cells);
+void big_visit(uint32_t v);                 // for tests: which acts come next
+
 // Where the machine leans or stretches, its edges are cells that mix two colours. Such a cell is
 // CELL_COLORS + ..; mac_rgb() tells the colour of any cell.
 #define MAC_COLORS      (CELL_COLORS + 6 * 7)

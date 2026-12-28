@@ -73,10 +73,12 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
         - 分部位触摸：眼睛、屏幕其余部分、软驱、红心标志、机身、键盘、鼠标各有反应。说话时气泡不让位，服务器发来的情绪直接长在说话的脸上
         - 有状态栏、说明文字和逐字显示回答的气泡。像素字库 `font_pix16.c` 由 `scripts/gen_font_pix.py` 从思源黑体生成；画面里新写的字若不在字库，加到 `scripts/font_chars.py`
         - 改完先在电脑上看：`python tests/mac_sheet.py 图.png 列数 walk:20 idle:68 ...`，输出名用 `.gif` 就是动图；上板核对用 `python scripts/mac_check.py [名字:步数 ...]`，点阵多的画面读回很慢。测气泡用 `ap_cmd lcd say <文字>` 再 `lcd face talk`
-    - 大表情皮肤：整屏就是一张脸，设计稿和参考代码是 `ui-design/mac.html`。
-        - `face_draw.c`：22 个表情和 14 个梦的画法，115×115 格，不依赖板子。改完先在电脑上跑 `python tests/face_test.py`，和设计稿逐格对比；上板后用 `python scripts/face_check.py` 读回帧缓冲再比一次，合成图在 `out/faces_board.png`
+    - 大表情皮肤：整屏就是一张脸。
+        - `big_face.inc`（编在 `mac_draw.c` 里）：表情的画法，230×230 格。眼睛和嘴的每个数值都挂在弹簧上，所以画面和上一帧有关，换表情时会弹过去；很多状态下五官会变成别的东西（磁带转盘、齿轮、插头插座）。待机时轮流演 8 段小剧情，加新的写一个 `_act_xxx(t)`（44 步）放进 `_bidle` 的表里
+        - 改完先在电脑上看：`python tests/mac_sheet.py 图.png 列数 '*love:20' '*idle:73' ...`，名字前加 `*` 就是大表情
+        - `face_draw.c`：14 个梦的画法，115×115 格，设计稿和参考代码是 `ui-design/mac.html`。改完先在电脑上跑 `python tests/face_test.py`，和设计稿逐格对比；上板后用 `python scripts/face_check.py` 读回帧缓冲再比一次，合成图在 `out/faces_board.png`
         - `app_ui_face.c`：播放、触摸反应、画面过渡。帧不经过 LVGL（SDK 直写模式每帧要多复制整屏），两块帧缓冲轮流直接送屏，30 帧/秒；画面没变就不发。显示表情时不能改 LVGL 的控件，否则 LVGL 会画到表情上面
-        - `app_ui_status.c`：设备状态和服务器情绪对应哪个表情。待机 20 秒开始做梦，10 分钟后睡着，碰一下醒来。等待配网、配网中、等待激活各有一页，两套皮肤共用（`mac_draw.c` 的 `setup`、`join`、`active`），等待配网页的二维码由 `qr.c` 生成
+        - `app_ui_status.c`：设备状态和服务器情绪对应哪个表情。待机 20 秒开始做梦（大表情每个梦之间演一段小剧情），10 分钟后睡着，碰一下醒来。等待配网、配网中、等待激活各有一页，两套皮肤共用（`mac_draw.c` 的 `setup`、`join`、`active`），等待配网页的二维码由 `qr.c` 生成
         - 命令：`ap_cmd lcd face <名字|auto|none> [步数]`、`lcd emo <情绪>`、`lcd touch x y [dx ms]`（模拟手指）、`lcd cells`
     - `ap/main/sense/`：`mic_level.c` 从唤醒词的录音里算响度，聆听波形跟着它动；`imu_qmi8658.c` 读加速度，用力晃几下会头晕；`battery.c` 每 5 秒测一次电池，没接电池（低于 2.5 V）时不显示图标，大表情只在电量不超过 15% 时显示。`ap_cmd lcd sense` 看电池和加速度，`lcd shake` 模拟摇晃
     - 语音工具（MCP，服务器每次连接时来取列表）：`ap/main/iot/iot_desk.c`。查状态（电量、音量、亮度、皮肤、倒计时）、调亮度、换皮肤、点名表演、倒计时、番茄钟、停止。不连服务器也能试：`ap_cmd mcp list`、`ap_cmd mcp self.timer.start minutes=3 label=面条`，回复打印在日志里。`mcp_server.c` 顺便修了官方的两处：出错回复的 JSON 少一个括号，调用不存在的工具时不回复

@@ -3,7 +3,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// The pictures of the "big face" skin: 22 faces and 14 dreams on a grid of 115x115 cells.
+// The names of all faces, and the 14 dreams of the "big face" skin on a grid of 115x115 cells.
+// (Its faces are drawn by big_face.inc on a finer grid.)
 // Plain C without any board or LVGL dependency, so it can be compared with the design on a PC
 // (tests/face_test.py; the design is ui-design/mac.html).
 
@@ -36,10 +37,10 @@ typedef enum {
 } face_e;
 
 typedef struct {
-    bool gaze;                      // a finger is on the screen: look at it
+    bool gaze;                      // a finger is on the screen: look at it (for mac_in_t)
     float gx, gy;                   // where, -1..1
     const float *level;             // loudness of the voice, 0..1, the last FACE_LEVELS values, newest
-                                    // first; NULL = made-up trace of the design
+                                    // first; NULL = made up (for mac_in_t)
     int hour, min, sec;             // for the clock dream
     int ripples;                    // rings spreading over a dream
     struct {
@@ -51,7 +52,7 @@ typedef struct {
 // Allocates the work buffers with the given functions (fast: 13 KB, big: 118 KB).
 bool face_draw_init(void *(*fast)(size_t), void *(*big)(size_t));
 
-// Draws picture `id` at animation time n (in steps) into cells[FACE_S * FACE_S].
+// Draws the dream `id` at animation time n (in steps) into cells[FACE_S * FACE_S].
 void face_draw(face_e id, float n, const face_in_t *in, uint8_t *cells);
 
 const char *face_name(face_e id);
