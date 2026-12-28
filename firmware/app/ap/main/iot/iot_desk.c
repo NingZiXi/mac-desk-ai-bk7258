@@ -7,6 +7,8 @@
 #include "app_ui.h"
 #include "battery.h"
 #include "countdown.h"
+#include "common.h"
+#include "update.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -61,6 +63,8 @@ static void _status(mcp_cf_t *msg)
         cJSON_AddStringToObject(root, "battery", "no battery connected");
     }
     cJSON_AddBoolToObject(root, "usb_power", b.usb);
+    cJSON_AddStringToObject(root, "firmware", USER_AGENT_VER);
+    cJSON_AddStringToObject(root, "new_firmware", update_get().version);
     cJSON_AddNumberToObject(root, "volume", dialog_module_instance()->m_spk_volume);
     cJSON_AddNumberToObject(root, "brightness", app_ui_get_brightness());
     cJSON_AddStringToObject(root, "skin", _skin_name());
@@ -160,6 +164,12 @@ static void _timer_stop(mcp_cf_t *msg)
     _reply(msg, true, countdown_stop() ? "stopped" : "no timer was running");
 }
 
+static void _install(mcp_cf_t *msg)
+{
+    const char *why = update_install();
+    _reply(msg, !why, why ? why : "It starts when this dialog is over, takes about 2 minutes and restarts the device. Say goodbye now.");
+}
+
 static property_list_t *_tool(char *name, char *description, void (*cb)(mcp_cf_t *))
 {
     property_list_t *t = mcp_property_list_init();
@@ -196,8 +206,8 @@ int iot_desk_tool_init(void)
     property_list_t *t;
 
     _tool("self.get_device_status",
-          "Current state of this device: battery, USB power, volume, screen brightness, skin, and the running "
-          "timer with the seconds left. Use it to answer questions about them, and before relative changes "
+          "Current state of this device: battery, USB power, volume, screen brightness, skin, firmware version, a "
+          "newer firmware if there is one, and the running timer with the seconds left. Use it to answer questions about them, and before relative changes "
           "such as 'a bit brighter'.", _status);
 
     t = _tool("self.screen.set_brightness", "Set the brightness of the screen in percent.", _brightness);
@@ -229,6 +239,7 @@ int iot_desk_tool_init(void)
     _arg_int(t, "break_minutes", 1, 60, 5);
     _arg_int(t, "rounds", 1, 12, 4);
 
+    _tool("self.firmware.update", "Install the newer firmware (系统升级). Only when the user asks for it.", _install);
     _tool("self.timer.stop", "Cancel the countdown or pomodoro, or silence its chime.", _timer_stop);
     return 0;
 }

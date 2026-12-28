@@ -11,6 +11,7 @@ int cli_app_init(void)
 {
     cli_app_hw_init();
     cli_app_env_init();
+    cli_app_update_init();
     cli_bk_app_audio_init();
     cli_app_lcd_init();
 

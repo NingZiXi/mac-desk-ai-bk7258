@@ -27,6 +27,7 @@
 #include "mac_draw.h"
 #include "lcd_qspi_co5300.h"
 #include "wifi_setup.h"
+#include "update.h"
 
 LV_FONT_DECLARE(font_cn_28);
 
@@ -54,6 +55,7 @@ LV_FONT_DECLARE(font_cn_28);
 #define DIM_LOWEST      3
 #define DIM_MS          3000        // it gets dark slowly
 #define LIGHT_MS        300         // and bright quickly
+#define OFFER_MS        20000       // asks this long whether to install the new version
 #define BAR_NUM         5
 #define BAR_W           16
 #define BAR_GAP         16
@@ -389,6 +391,29 @@ static const char *_caption(system_status_e st, const char *count)
     }
 }
 
+// The page about a new firmware, FACE_NONE = none. rest: nobody talks and nothing else is going on.
+static int _update_page(bool rest, uint32_t now, const char **caption)
+{
+    static bool asking;
+    static uint32_t asked_at, touched;
+    update_t u = update_get();
+
+    app_ui_face_update(u.version, u.notes, u.state == UPDATE_READY ? 101 : u.percent);
+    *caption = u.why;
+    bool ask = rest && u.offer && u.state == UPDATE_NONE && !_is_night();
+    if (ask && !asking) {
+        asked_at = now;
+        touched = app_ui_face_touched_at();
+        update_asked(true);
+    } else if (asking && (!ask || now - asked_at > OFFER_MS || touched != app_ui_face_touched_at())) {
+        ask = false;
+        update_asked(false);
+    }
+    asking = ask;
+    return u.state == UPDATE_LOADING || u.state == UPDATE_READY ? MAC_UPDATE :
+           u.state == UPDATE_FAILED ? MAC_UPFAIL : u.state == UPDATE_DONE && rest ? MAC_UPDATED : ask ? MAC_OFFER : FACE_NONE;
+}
+
 static void _tick(lv_timer_t *t)
 {
     static int last = -1, drawn = -1, last_f;
@@ -434,6 +459,13 @@ static void _tick(lv_timer_t *t)
     if (ring && f != FACE_NONE && !page) {
         f = FACE_SHOCK;
     }
+    const char *why = NULL;
+    int up = _update_page(v.mood == MOOD_IDLE && !page && !ring && now > GREET_MS, now, &why);
+    if (up != FACE_NONE) {
+        f = up;
+        page = true;
+        s_idle_since = now;
+    }
     if (bat.notice == BATTERY_EMPTY || (bat.notice == BATTERY_LOW && v.mood == MOOD_IDLE)) {
         f = bat.notice == BATTERY_EMPTY ? MAC_EMPTY : MAC_LOW;
         page = true;
@@ -442,7 +474,7 @@ static void _tick(lv_timer_t *t)
     if (count && v.mood == MOOD_IDLE) {
         v.hint = count;
     }
-    app_ui_face_text(page ? (f == MAC_SETUP ? s_setup_why : NULL) : ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
+    app_ui_face_text(page ? (f == MAC_SETUP ? s_setup_why : f == MAC_UPFAIL ? why : NULL) : ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
     app_ui_face_sea(&s_sea);
     app_ui_face_base(f);
     last_f = f;

@@ -66,6 +66,8 @@ static bool s_mac, s_shown_mac;             // s_mac: the little Mac draws, by c
 static bool s_mac_skin;
 static const char *s_caption, *s_speech, *s_hot_spot, *s_code;
 static int s_speech_len;
+static const char *s_version, *s_notes;
+static int s_progress;
 static int s_percent = -1;
 static bool s_charging;
 static int s_count = -1;
@@ -390,6 +392,7 @@ static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
         .caption = id == s_base ? s_caption : NULL,
         .speech = s_speech, .speech_len = s_speech_len,
         .sea = &s_sea, .hot_spot = s_hot_spot, .code = s_code,
+        .version = s_version, .notes = s_notes, .progress = s_progress,
         .mood = s_mood, .gaze = t->gaze, .gx = t->gx, .gy = t->gy,
         .burst = s_burst ? (now - s_burst_t0) / (float)BURST_MS : -1,
         .bx = s_px * CELL / MAC_CELL, .by = s_py * CELL / MAC_CELL,
@@ -628,6 +631,13 @@ void app_ui_face_setup(const char *hot_spot, const char *code)
 {
     s_hot_spot = hot_spot;
     s_code = code;
+}
+
+void app_ui_face_update(const char *version, const char *notes, int progress)
+{
+    s_version = version;
+    s_notes = notes;
+    s_progress = progress;
 }
 
 void app_ui_face_text(const char *caption, const char *speech, int letters)

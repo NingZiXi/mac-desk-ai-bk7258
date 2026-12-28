@@ -35,6 +35,7 @@
 #include <string.h>
 #endif
 #include "battery.h"
+#include "update.h"
 #include "touch_cst820.h"
 #include "app_ui.h"
 #include "lvgl.h"
@@ -151,8 +152,10 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
         }
         goto out;
     }
-    if (os_strcmp(op, "press") == 0) {      // like the button: talk
-        system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_DIALOG_START);
+    if (os_strcmp(op, "press") == 0) {      // like the button: talk, or yes to an update
+        if (!update_key()) {
+            system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_DIALOG_START);
+        }
         goto out;
     }
     if (os_strcmp(op, "cells") == 0) {

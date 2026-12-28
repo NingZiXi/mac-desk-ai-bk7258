@@ -18,7 +18,8 @@
     X(TYPE, "type") X(MOUSE, "mouse")       /* reactions to a touch */ \
     X(CHARGE, "charge")                     /* while it charges, in every skin with pictures */ \
     X(SETUP, "setup") X(JOIN, "join") X(ACTIVE, "active")   /* pages for a new device, in every skin */ \
-    X(LOW, "low") X(EMPTY, "empty")         /* pages about the battery */
+    X(LOW, "low") X(EMPTY, "empty")         /* pages about the battery */ \
+    X(OFFER, "offer") X(UPDATE, "update") X(UPDATED, "updated") X(UPFAIL, "upfail")     /* a new firmware */
 
 enum {
     MAC_FIRST = FACE_COUNT + 1,             // FACE_COUNT is FACE_AUTO of the player
@@ -58,6 +59,8 @@ typedef struct {
     float burst;                // 0..1: sparks fly from the place that was tapped, < 0: none
     float bx, by;               // that place, in cells
     const mac_sea_t *sea;       // for MAC_CHARGE
+    const char *version, *notes;    // for MAC_OFFER .. MAC_UPDATED
+    int progress;               // for MAC_UPDATE, percent; > 100: about to restart
     int dx, dy;                 // moves the whole picture (against burn-in)
 } mac_in_t;
 

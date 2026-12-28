@@ -96,7 +96,15 @@ typedef enum {
 }
 
 #define USER_AGENT_NAME         "mac-desk-ai"
-#define USER_AGENT_VER          "1.0.9"
+#define USER_AGENT_VER          "1.1.0"
+// Where update.txt and the package of scripts/release.py are, tried in this order. The files are in a GitHub
+// repository; GitHub itself cannot be reached from most networks in China, jsDelivr shows the same files.
+// 2026-12-27 on the board: the first two answered every time within 2 s, the others now and then.
+#define UPDATE_URLS \
+    "https://gcore.jsdelivr.net/gh/NingZiXi/mac-desk-ai-releases@main/update.txt", \
+    "https://testingcf.jsdelivr.net/gh/NingZiXi/mac-desk-ai-releases@main/update.txt", \
+    "https://fastly.jsdelivr.net/gh/NingZiXi/mac-desk-ai-releases@main/update.txt", \
+    "https://cdn.jsdelivr.net/gh/NingZiXi/mac-desk-ai-releases@main/update.txt"
 
 #define DEV_WAKE_NAME            "小智"
 #define DEV_WAKE_WORD            "hello"

@@ -22,7 +22,8 @@ int main(int c, char **v)
         float n = atof(p + 1);
         mac_in_t in = {.hour = text ? 14 : -1, .min = 32, .battery = text ? 3 : -1, .burst = -1, .level = getenv("MAC_LEVEL") ? level : NULL,
                        .speech = "今天晴，最高十二度，早晚有点凉，出门记得加件外套。", .speech_len = text ? n : 0,
-                       .hot_spot = "MacDesk-B512", .code = "482913", .caption = getenv("MAC_CAPTION")};
+                       .hot_spot = "MacDesk-B512", .code = "482913", .caption = getenv("MAC_CAPTION"),
+                       .version = "1.1.0", .notes = getenv("MAC_NOTES"), .progress = getenv("MAC_PROGRESS") ? atoi(getenv("MAC_PROGRESS")) : 42};
         // MAC_SEA="percent full leave quiet tilt push loud hour tap tap_x tap_y": the charging sea, played up to step n
         mac_sea_t sea = {.percent = 85, .leave = -1};
         float tap = -1, tx = 0, ty = 0;

@@ -1,6 +1,6 @@
 # 固件
 
-当前版本 1.0.9，语音对话、两套皮肤、触摸、摇晃、倒计时和在线升级都已在板上测试。我们写的部分以 [MIT](LICENSE) 授权，官方方案和第三方库各有许可证，见 [THIRD_PARTY.md](../THIRD_PARTY.md)。
+当前版本 1.1.0，语音对话、两套皮肤、触摸、摇晃、倒计时和在线升级都已在板上测试。我们写的部分以 [MIT](LICENSE) 授权，官方方案和第三方库各有许可证，见 [THIRD_PARTY.md](../THIRD_PARTY.md)。
 
 | 目录 | 内容 |
 | ---- | ---- |
@@ -111,20 +111,35 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
 
 ## 在线升级（OTA）
 
-目前只能用串口命令触发，小智服务器的自动升级没有打开（`XIAOZHI_OTA_EN`）。电脑和板子在同一个局域网：
+联网 1 分钟后、之后每天一次，查有没有新版本。升级包放在公开仓库 [mac-desk-ai-releases](https://github.com/NingZiXi/mac-desk-ai-releases)；国内的网络多半连不上 GitHub，所以板子从 jsDelivr 取同一份文件，`common.h` 的 `UPDATE_URLS` 里有四个地址，一个不通就换下一个。有新版本时屏幕问 20 秒：按键升级，点屏幕或不理就第二天再问，夜里不问。也可以说“升级系统”。没插电时电量要在 30% 以上。
+
+发布一个版本：
+
+    改 common.h 里的 USER_AGENT_VER，编译，在板子上试过
+    python scripts/release.py "新内容，最多 12 个汉字"
+    python scripts/release.py --publish      发布，所有设备一天内会收到
+
+发布过的版本号不能换内容再发，jsDelivr 会一直保留旧文件；要改就加版本号。
+
+升级包带签名（ECDSA P-256），板子只认 `update_key.h` 里的公钥，所以放在哪里、用不用 HTTPS 都不影响安全。私钥在 `~/.mac-desk-ai/update_key.pem`，不在仓库里：**丢了就只能用 USB 升级，泄露了别人就能给设备装固件**，请自己备份。自己做板子的话，先删掉 `update_key.h`，用 `release.py --new-key` 换成自己的密钥。
+
+下载时最前面 4 KB 留在内存里，大小、校验值都对了才写进去；没有这一段，引导程序不会安装。分区表变了（`LAYOUT`）只能用 USB 烧。引导程序没有回退功能，新固件如果一开机就死机，也只能用 USB 救，所以发布前一定要在板子上试。
+
+在局域网里测试：
 
     python scripts/ota_server.py <电脑的IP>
-    ap_cmd http_ota http://<电脑的IP>:8070/ok.rbl
+    ap_cmd update check http://<电脑的IP>:8070/ok/update.txt     （另有 cut、bad、forged）
+    ap_cmd update install
 
-2026-12-22 上板实测：
+2026-12-27 上板实测（1.0.9 升到 1.1.0）：
 
-- 完整升级两次都成功：下载 50 到 60 秒，重启后安装约 45 秒，设置和 Wi-Fi 保留。
-- 下载中断（`cut.rbl`）：旧固件不受影响，自动重启恢复（写闪存会让麦克风停掉，不重启不会恢复）。
-- 包里错一个字节（`bad.rbl`）：引导程序拒绝安装，继续运行旧固件。
-- 地址不对：马上报错，继续运行。
-- 没测：安装那 45 秒里断电。
+- 从 GitHub 仓库自动检查、询问、升级，成功一次：下载 61 秒。
+- 局域网完整升级两次都成功：下载 56 秒，重启后安装约 45 秒，设置和 Wi-Fi 保留。
+- 安装途中强行复位两次：重新开始安装，最后成功。真正拔电没有试。
+- 下载中断、包里错一个字节：不安装，约 8 秒后自动重启恢复（写闪存会让麦克风停掉，不重启不会恢复）。
+- 改过的 `update.txt`：签名不对，直接忽略。
 
-包只有校验和，没有签名，下载走普通 HTTP，所以不要用不可信的网络。
+SDK 自带的 `ap_cmd http_ota` 还在，它不验签，只能从串口用。
 
 触摸和 IMU 必须用 `sense/i2c_bus.c` 读写，不要直接调 `bk_i2c_memory_read()`：它超时也返回成功，之后中断还会往调用者的缓冲区里写。擦闪存时一次读取要 20 到 60 ms，原来的 20 ms 超时会踩坏 LVGL 任务的栈，升级一开始就死机。
 

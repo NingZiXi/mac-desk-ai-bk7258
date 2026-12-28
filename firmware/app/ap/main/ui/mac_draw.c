@@ -1,4 +1,5 @@
 // See mac_draw.h
+#include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1283,6 +1284,71 @@ static void _active(float fn, const mac_in_t *in)   // the code for the web page
     }
 }
 
+static void _disk(int x, int y)
+{
+    _cham(x, y, 28, 28, INK);
+    _r(x + 7, y, 14, 9, BG);
+    _r(x + 15, y + 2, 4, 5, INK);
+    _r(x + 5, y + 14, 18, 11, RED);
+}
+
+static void _update(int id, float fn, const mac_in_t *in)       // a new firmware comes on a floppy disk
+{
+    int n = (int)fn, p = in->progress;
+    char t[48];
+    actor_t a = _new(2);
+
+    a.eye = _blink(n) ? EYE_SHUT : EYE_OPEN;
+    snprintf(t, sizeof(t), "%s %s", id == MAC_OFFER ? "有新版本" : id == MAC_UPDATED ? "现在是" : "新版本", in->version ? in->version : "");
+    if (id == MAC_OFFER) {
+        float hop = n % 32 < 12 ? fabsf(_wave(fn, 12)) : 0;
+        a.x -= 24;
+        a.y -= 4 + 5 * hop;
+        a.eye = hop > 0 ? EYE_ARCH : a.eye;
+        a.mouth = hop > 0 ? MOUTH_BIG : MOUTH_SMILE;
+        a.gx = 3;
+        _actor(&a, n);
+        _disk(166, 92 + (int)(5 * _wave(fn, 20)));
+        _center(in->notes && in->notes[0] ? in->notes : "软盘已经送到了", 168, CELL_DIM);
+        _center("按键升级，点屏幕以后再说", 190, INK);
+    } else if (id == MAC_UPDATE) {
+        float u = fmodf(fn, 36) / 36;
+        a.y -= 4;
+        a.mouth = n % 6 < 3 ? MOUTH_FLAT : MOUTH_CAT;
+        a.gy = 2;
+        a.floppy = p > 100 ? 0 : (int)(11 * _ease(sinf(u * 3.14f) * 1.6f));
+        _squash(&a, .05f * _wave(fn, 6));
+        _actor(&a, n);
+        _r(45, 172, 140, 12, INK);
+        _r(47, 174, 136, 8, BG);
+        _r(47, 174, 136 * MIN(p, 100) / 100, 8, RED);
+        if (p > 100) {
+            _center("马上重启，约一分钟，别断电", 190, INK);
+        } else {
+            char s[40];
+            snprintf(s, sizeof(s), "正在下载 %d%%，别断电", p);
+            _center(s, 190, INK);
+        }
+    } else {
+        bool ok = id == MAC_UPDATED;
+        a.eye = ok ? (n % 24 < 14 ? EYE_ARCH : a.eye) : a.eye;
+        a.mouth = ok ? MOUTH_BIG : MOUTH_FROWN;
+        a.blush = ok;
+        a.y -= ok ? 6 * fabsf(_wave(fn, 16)) : 0;
+        a.rot = ok ? .06f * _wave(fn, 16) : 0;
+        _actor(&a, n);
+        _desk(&a, n, 0, MOUSE_X, MOUSE_Y);
+        if (!ok) {
+            _center("没升级成", 14, INK);
+            return;
+        }
+        for (int i = 0; i < 6; i++) {
+            _icon(s_star, 22 + i % 2 * 164 + _rnd(i) % 14, 46 + i / 2 * 34 + (int)(4 * _wave(fn + i * 5, 18)), i % 3 ? INK : RED, 1);
+        }
+    }
+    _center(t, 14, INK);
+}
+
 static void _emotion(face_e id, float fn, const mac_in_t *in)
 {
     int n = (int)fn, rate = 0;
@@ -2255,6 +2321,10 @@ void mac_draw(int id, float fn, const mac_in_t *in, uint8_t *cells)
             case MAC_JOIN:      _join(fn); caption = "收到，正在连接 Wi-Fi"; break;
             case MAC_LOW:       _battery(fn, false); caption = "电量低，请充电"; color = RED; break;
             case MAC_EMPTY:     _battery(fn, true); caption = "没电了，充电后再见"; color = RED; break;
+            case MAC_OFFER:
+            case MAC_UPDATE:    _update(id, fn, in); return;
+            case MAC_UPDATED:   _update(id, fn, in); caption = "升级好了"; break;
+            case MAC_UPFAIL:    _update(id, fn, in); caption = "请稍后再试"; color = RED; break;
             case MAC_TYPE:
             case MAC_MOUSE:     _touch_act(id, fn); caption = id == MAC_TYPE ? "哒哒哒哒" : "别抓它，它怕痒"; break;
             case FACE_IDLE:     _idle(fn, in); caption = "按一下按键，开始聊天"; break;

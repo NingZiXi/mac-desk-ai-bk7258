@@ -9,6 +9,7 @@
 #include "system_manager.h"
 #include "dialog_module.h"
 #include "app_key.h"
+#include "update.h"
 #include "common.h"
 
 #if CONFIG_LCD
@@ -45,6 +46,9 @@ static void _trigger_key_event(app_event_t app_event)
         return;
     }
     if (app_event == APP_EVENT_NONE) {
+        return;
+    }
+    if (app_event == APP_EVENT_DIALOG ? update_key() : update_busy()) {
         return;
     }
     

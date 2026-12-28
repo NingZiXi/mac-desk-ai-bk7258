@@ -8,6 +8,7 @@
 #include "net_config.h"
 #include "env_module.h"
 #include "ota_module.h"
+#include "update.h"
 #include "dialog_module.h"
 #include "protocol.h"
 
@@ -71,6 +72,7 @@ static void _manager_task(void *arg)
 
                 //环境变量模块init
                 env_module_instance()->super.init();
+                update_init();
 
                 //网络模块init
                 net_config_instance()->super.init();
@@ -194,9 +196,13 @@ static void _manager_task(void *arg)
 
                 //websocket模块init 这里再初始化，连接云端的url token等参数需要从active流程获取
                 protocol_instance()->super.init();
+                update_online();
                 break;
 
             case SYSTEM_EVENT_DIALOG_START:
+                if (update_busy()) {
+                    break;
+                }
 #if (CONFIG_AUDIO_PLAYER)
                 app_audio_player_pause();
 #endif

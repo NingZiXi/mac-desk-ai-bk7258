@@ -23,6 +23,7 @@ set(srcs
     ./main/env/env_module.c
     ./main/net_config/net_config.c
     ./main/ota/ota_module.c
+    ./main/ota/update.c
     ./main/protocols/protocol.c
     ./main/dialog/dialog_module.c
     ./main/ui/lcd_qspi_co5300.c
@@ -61,6 +62,7 @@ if (CONFIG_APP_CLI)
         ./main/cli/cli_app.c
         ./main/cli/cli_app_boards.c
         ./main/cli/cli_app_env.c
+        ./main/cli/cli_app_update.c
         ./main/cli/cli_app_voice.c
         ./main/cli/cli_app_dialog.c
         ./main/cli/cli_app_lcd.c

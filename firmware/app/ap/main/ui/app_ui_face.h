@@ -26,6 +26,9 @@ void app_ui_face_setup(const char *hot_spot, const char *code);
 // Battery in percent, < 0: not known. The little Mac always shows it, the big face only when it is low.
 void app_ui_face_battery(int percent, bool charging);
 
+// For the pages MAC_OFFER .. MAC_UPDATED; not copied. progress: see mac_draw.h
+void app_ui_face_update(const char *version, const char *notes, int progress);
+
 // For MAC_CHARGE, copied; the loudness is added here.
 void app_ui_face_sea(const mac_sea_t *sea);
 
