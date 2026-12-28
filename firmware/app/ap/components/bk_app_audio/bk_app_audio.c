@@ -134,6 +134,23 @@ static void _update_voice_cfg(app_aud_service_type_t service_type, voice_cfg_t *
 }
 #endif
 
+// mac-desk-ai: the microphone before echo cancelling and noise suppression, for tests
+static void (*volatile s_raw_cb)(const int16_t *pcm, int count);
+
+static int _raw_write(audio_port_handle_t self, char *buffer, int len, TickType_t ticks_to_wait, void *context)
+{
+    void (*cb)(const int16_t *pcm, int count) = s_raw_cb;
+    if (cb) {
+        cb((const int16_t *)buffer, len / 2);
+    }
+    return len;
+}
+
+void bk_app_audio_set_raw_cb(void (*cb)(const int16_t *pcm, int count))
+{
+    s_raw_cb = cb;
+}
+
 bk_err_t bk_app_audio_init(app_audio_config_t *config)
 {
     uint32_t frame_size = 0;
@@ -203,6 +220,7 @@ bk_err_t bk_app_audio_init(app_audio_config_t *config)
             voice_cfg.mic_cfg.onboard_mic_cfg.adc_cfg.chl_num = 1;
             voice_cfg.mic_cfg.onboard_mic_cfg.adc_cfg.mic_swap = false;  // mac-desk-ai: single mic on MIC1
             voice_cfg.mic_cfg.onboard_mic_cfg.adc_cfg.ana_gain = 0x0F;  // max (only the low 4 bits are used); ZTS6117 (-42 dB) speech is weak
+            voice_cfg.mic_cfg.onboard_mic_cfg.multi_out_port_num = 1;   // _raw_write
             voice_cfg.spk_cfg.onboard_spk_cfg.multi_out_port_num = 1;
         }
 
@@ -313,6 +331,17 @@ bk_err_t bk_app_audio_init(app_audio_config_t *config)
     if (!g_voice_ctx.voice_handle) {
         LOGE("voice init failed\n");
         goto error;
+    }
+
+    if (config->aec_enable && config->aec_mode == AEC_MODE_SOFTWARE) {
+        voice_cfg_t direct = voice_cfg;
+        direct.aec_en = false;          // the microphone itself, not the output of the AEC
+        audio_port_cfg_t port_cfg = {.write = _raw_write, .tag = "raw_tap"};
+        audio_port_handle_t port = audio_port_init(&port_cfg);
+        audio_element_handle_t mic = (audio_element_handle_t)bk_voice_get_mic_str(g_voice_ctx.voice_handle, &direct);
+        if (!port || BK_OK != audio_element_set_multi_output_port(mic, port, 0)) {
+            LOGW("no raw microphone\n");
+        }
     }
 
 #if CONFIG_ASR_SERVICE

@@ -11,6 +11,7 @@
 #include "update.h"
 #include "dialog_module.h"
 #include "protocol.h"
+#include "battery.h"
 
 #if (CONFIG_LCD)
 #include "display_module.h"
@@ -27,6 +28,13 @@
 #define LOGI(format, ...) BK_LOGI(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
 #define LOGD(format, ...) BK_LOGD(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
 #define LOGW(format, ...) BK_LOGW(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
+
+static void _wifi_save(void)
+{
+    if (!battery_get().usb) {       // it disturbs the microphone, see battery.c
+        bk_wifi_sta_pm_enable();
+    }
+}
 
 // The network chosen on the setup page did not work: back to that page, and say why
 static void _setup_failed(system_manager_module_t *module, const char *why)
@@ -257,7 +265,7 @@ static void _manager_task(void *arg)
                     /*如果是网络正常的情况下，云端断开连接，重新进行语音唤醒检测*/
                     protocol_instance()->super.stop();
                     module->m_system_status = SYSTEM_STATUS_SERV_NULL;
-                    bk_wifi_sta_pm_enable();
+                    _wifi_save();
                 }
                 break;
 
@@ -345,7 +353,7 @@ static void _manager_task(void *arg)
                 if(SYSTEM_STATUS_SERV_CONNECTING <= module->m_system_status && module->m_system_status <= SYSTEM_STATUS_PLAYING){
                     LOGI("start stop\r\n");
                     protocol_instance()->super.stop();
-                    bk_wifi_sta_pm_enable();
+                    _wifi_save();
                     module->m_system_status = SYSTEM_STATUS_IDLE;
                 }
                 break;

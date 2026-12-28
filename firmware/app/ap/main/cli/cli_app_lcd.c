@@ -29,6 +29,8 @@
 #include "app_ui_face.h"
 #include "mac_draw.h"
 #include "imu_qmi8658.h"
+#include "mic_level.h"
+#include <modules/wifi.h>
 #if CONFIG_PROTOCOL_IOT_MCP
 #include "mcp_server.h"
 #include <stdlib.h>
@@ -136,6 +138,19 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
         }
         rtos_delay_milliseconds(argc > 2 ? 3000 : 0);
         *st = was;
+        goto out;
+    }
+    if (os_strcmp(op, "micdump") == 0) {    // 3 s of the microphone as hex, see scripts/mic_dump.py
+        mic_level_dump();
+        goto out;
+    }
+    if (os_strcmp(op, "wifips") == 0 && argc > 2) {     // Wi-Fi power saving, to see what it does to the microphone
+        int on = os_strtoul(argv[2], NULL, 10), r = on ? bk_wifi_sta_pm_enable() : bk_wifi_sta_pm_disable();
+        LOGI("WIFIPS %d ret %d\n", on, r);
+        goto out;
+    }
+    if (os_strcmp(op, "mic") == 0) {        // mic [seconds]: loudness of the microphone, once a second
+        mic_log_s = argc > 2 ? os_strtoul(argv[2], NULL, 10) : 10;
         goto out;
     }
     if (os_strcmp(op, "sense") == 0) {

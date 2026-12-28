@@ -56,7 +56,9 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - `ap/main/dialog/dialog_module.c`：AEC 用软件回采（官方的硬件回采要 MIC2 接喇叭当参考）；关掉本地 VAD，聆听时连续上传，由服务器判断说话；初始化后强制设麦克风增益（模拟 0x0f 最大、数字 0x39 = +12 dB），因为初始化后会被改成 0x10/0x1f
     - `ap/components/bk_app_audio/bk_app_audio.c`：降噪级别 7→2、DRC 开到最大；上传 Opus 改语音模式 32 kbps；新增 `bk_app_audio_set_mic_gain()`。模拟增益寄存器只用低 4 位（0~0x0f 逐级增大；0x10/0x20 等于 0；0x3f 实测信号不比 0x0f 大、只是直流偏移更大，所以用 0x0f）。官方 xiaozhi 默认是模拟 0、数字 0x2d（0 dB）
     - `ap/main/system_manager/system_manager.c`：播放结束、进入聆听时关闭功放（D 类功放开着会把噪声串进麦克风）
-    - 现状：靠近麦克风说话能准确识别，正常距离偏弱，待查。已核对 EDA：原理图连接、PCB 走线、封装引脚、顶部进音都正确。关回声消除扫增益时，手机 30 cm 外播放与安静时几乎分不出，但那次测试的播放音量和时段没确认。下一步：手机贴着外壳孔、再贴着裸板麦克风各播 1 分半，看 0x0f 档 rms 能否到几千；不能的话用示波器看 C36 两端，或怀疑麦克风拆焊受热损坏。先不要换麦克风
+    - 现状：靠近麦克风说话能准确识别，正常距离偏弱，声音在麦克风这一级就丢了。2026-12-27 同时录下麦克风原声和处理后的声音：人在 30 cm 处说话，原声里几乎只剩 5~6 kHz 的气音，元音淹在底噪里，所以不是降噪或增益的问题。原理图、走线、封装引脚都核对过，ZTS6117 是顶部进声，板上不需要开孔。进声孔看过是干净的。按 `docs/mic-debug.html` 量过，供电（R51 压降 0.127 V，约 127 µA，和标称 120 µA 吻合）、输出电压（0.489 V）、C36（0.7 µF）、C37（0.8 µF）都没有异常，所以最可疑的是麦克风拆焊时受热损坏，还没证实。以后换一颗 ZTS6117（C481300）再录音对比；换了还不行，就查模组 17、18 脚的焊接。不要用镊子碰 C36 来测：会让录音电路一直有很大的沙沙声，重启才恢复
+    - 查声音的命令：`ap_cmd lcd mic 10` 每秒报一次音量；`ap_cmd lcd micdump` 录 3 秒，再运行 `python scripts/mic_dump.py`，得到 `out/mic_raw.wav`（麦克风原声）和 `out/mic.wav`（回声消除、降噪之后，也就是上传的声音）
+    - Wi-Fi 省电会干扰麦克风：每次醒来收信标（102.4 ms 的整数倍）都带来约 10 ms 的强脉冲。聊天时本来就关省电，插着 USB 时也关（`battery.c`）；用电池待机时脉冲还在，可能影响唤醒词，还没测。`ap_cmd lcd wifips 0|1` 可以手动开关
   - `ap/config/bk7258_ap/config`：关掉摄像头、SD 卡、USB、电机；`CONFIG_QSPI_LINE_MODE=4`（默认 1 只接通 SIO0，颜色会整体偏黄偏亮）
   - 屏幕（鱼鹰光电 AM200Q460460，CO5300，460×460，带 CST820 触摸 0x15）：
     - `ap/main/ui/lcd_qspi_co5300.c`：屏幕驱动，QSPI1、40 MHz、RGB565，横向偏移 10 列
@@ -96,7 +98,7 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - `ap/main/ui/font_cn_28.c`：由 `scripts/gen_font.py` 生成（Noto Sans SC，GB2312 一级字加常用字，约 700 KB）；字库没有的字和表情会跳过不显示
   - `build.sh` 会把 `app/` 同步到 WSL 的 `~/armino/smp_ai_xiaozhi/projects/mac` 再编译
 - 官方工程按 8 MB Flash + 8 MB PSRAM（BK7258QN8868）配置，立创模组的实际容量还要确认。
-- 官方的“你好小智”唤醒词用的是博通 KWS 算法，需要另外购买授权码。没有授权码时，用按键或触摸唤醒。
+- 官方的“你好小智”唤醒词用的是博通 KWS 算法，需要另外购买授权码。用 `ap_cmd asr_auth <auth_id> <auth_key>` 写进设备的 flash 后重启，首次启动会联网验证，串口出现 `auth success!!!!` 就是通过了。2026-12-27 已在板上测试，能喊醒；能喊多远等换了麦克风再测。授权码不要写进源码或提交到仓库。没有授权码时，用按键或触摸唤醒。
 
 ## 分区
 

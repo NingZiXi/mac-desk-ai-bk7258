@@ -8,6 +8,7 @@
 #include <driver/gpio.h>
 #include <driver/adc.h>
 #include <components/system.h>
+#include <modules/wifi.h>
 #include <os/mem.h>
 #include <stdio.h>
 #include "bk_posix.h"
@@ -295,6 +296,25 @@ static void _guard(battery_t *b)
     }
 }
 
+// Saving power, the Wi-Fi wakes up for the beacons of the router (every 102 ms), and each time the microphone gets a
+// 10 ms pulse as loud as speech. The charging sea makes waves of it, so with USB there is no saving. While somebody
+// talks there is none anyway (system_manager.c).
+static void _wifi_saving(bool usb)
+{
+    static int was = -1;
+    bool online = system_manager_instance()->m_system_status >= SYSTEM_STATUS_DEV_ACTIVED;
+    int now = online ? usb : -1;        // set again after every connection
+
+    if (now == was || !_is_quiet()) {
+        return;
+    }
+    was = now;
+    if (online) {
+        bk_err_t ret = usb ? bk_wifi_sta_pm_disable() : bk_wifi_sta_pm_enable();
+        LOGI("Wi-Fi saving %d, ret %d\n", !usb, ret);
+    }
+}
+
 static void _task(beken_thread_arg_t arg)
 {
     float mv = 0;
@@ -336,6 +356,7 @@ static void _task(beken_thread_arg_t arg)
                 logged = b.percent;
             }
             _log(&b);
+            _wifi_saving(b.usb);
             _guard(&b);
             s_bat = b;
         }

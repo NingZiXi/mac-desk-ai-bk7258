@@ -126,6 +126,7 @@ int bk_app_audio_write_data(uint8_t *data, uint32_t len);
  */
 bk_err_t bk_app_audio_set_volume(uint8_t volume);
 bk_err_t bk_app_audio_set_mic_gain(int ana, int dig);
+void bk_app_audio_set_raw_cb(void (*cb)(const int16_t *pcm, int count));
 
 /**
  * @brief Control PA (Power Amplifier) on/off
