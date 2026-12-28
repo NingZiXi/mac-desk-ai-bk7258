@@ -1,4 +1,5 @@
 #include "app_ui.h"
+#include "net_time.h"
 #include "modules/ota.h"
 
 #include "bk_cli.h"
@@ -204,9 +205,13 @@ static void _ota_recv_json_handle(char* data)
     cJSON* server_time = cJSON_GetObjectItem(root, "server_time");
     cJSON* timestamp = cJSON_GetObjectItem(server_time, "timestamp");       // ms
     cJSON* tz_offset = cJSON_GetObjectItem(server_time, "timezone_offset"); // minutes
-    if(cJSON_IsNumber(timestamp)){
-        app_ui_set_time(timestamp->valuedouble, cJSON_IsNumber(tz_offset) ? tz_offset->valueint : 0);
+    if(cJSON_IsNumber(tz_offset)){
+        app_ui_set_time_zone(tz_offset->valueint);
     }
+    if(cJSON_IsNumber(timestamp)){
+        app_ui_set_time((int64_t)timestamp->valuedouble);
+    }
+    net_time_sync();
 #endif
 
     cJSON* activation = cJSON_GetObjectItem(root, "activation");

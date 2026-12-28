@@ -82,8 +82,12 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - 亮度：5～100%，存在 easyflash 的 `ui_bright`，默认 80%。屏幕在传一帧时不能收命令，所以 `lcd_co5300_brightness()` 等下一帧发送前才写寄存器 0x51
     - 自动调暗（`app_ui_status.c` 的 `_dim`）：睡着时降到所设亮度的 25%；23 点到 7 点做梦时降到 40%；一碰、一说话就恢复。时间按服务器给的时区算。测试：`ap_cmd lcd hour 23`
     - 回答的气泡：`ap/main/ui/speech.c`，一次回答的几句接着写，字跟着声音出来。服务器只告诉每句何时开始，所以按"0.5 秒 + 每字 0.11 秒"估计，再用每句的实际用时校准。`python tests/speech_check.py` 用串口日志里的真实回答检验；上板测 `ap_cmd lcd talk`
-    - 配网：`ap/main/net_config/`。`wifi_setup.c` 开热点、送页面、搜网络、收表单；域名服务在 `cp/captive_dns/`，把所有域名都指到板子，手机才会自己弹出页面；`setup_http.c` 解析请求，不依赖板子；`setup_page.c` 由 `scripts/gen_setup_page.py` 从 `ui-design/wifi-setup.html` 生成，改完页面要重新运行。`python tests/setup_test.py` 在电脑上测解析；板子连着局域网时，先发 `ap_cmd env page`，再给它加上板子的 IP，就能测真页面。`ap_cmd env page ap` 试完整的热点流程，已存的 Wi-Fi 保留，重启就恢复
-    - 屏幕上的时间按服务器给的时区（480 分钟，中国时间）显示
+    - 配网：`ap/main/net_config/`。`wifi_setup.c` 开热点、送页面、搜网络、收表单；域名服务在 `cp/captive_dns/`，把所有域名都指到板子，手机才会自己弹出页面；`setup_http.c` 解析请求，不依赖板子；`setup_page.c` 由 `scripts/gen_setup_page.py` 从 `ui-design/wifi-setup.html` 生成，改完页面要重新运行。`python tests/setup_test.py` 在电脑上测解析；板子连着局域网时，先发 `ap_cmd env page`，再给它加上板子的 IP，就能测真页面。`ap_cmd env page ap` 试完整的热点流程，已存的 Wi-Fi 保留，重启就恢复；开着热点时，`ap_cmd env page join` 用已存的 Wi-Fi 代替手机提交，`ap_cmd env page bad` 提交错误的密码，`ap_cmd lcd press` 相当于按键开始聊天
+    - 时间：`ap/main/net_config/net_time.c` 联网后用 NTP 对时（阿里云、腾讯、pool.ntp.org），之后每小时一次，没人应答就 30 秒后重试。时区用小智服务器给的，默认 480 分钟（中国时间）
+    - 低电量（`ap/main/sense/battery.c`）：电量到 15% 提醒一次充电；电压低于 3.4 V 持续 30 秒，提示 8 秒后进入深睡，期间插上 USB 就取消。按键、开始充电、串口收到数据都会唤醒它。深睡时 3.3 V 还开着，长期不用要拨电源开关。`ap_cmd lcd bat 3600` 假装在用电池、电压 3600 mV，`ap_cmd lcd bat 0` 恢复。
+    - 充电画面“充电海”（`ap/main/ui/mac_sea.inc`，两种带图的皮肤共用）：水位就是电量，水面是一维波动模拟，由倾斜、敲桌子、声音、手指和插头滴下的电流推动。何时出现、何时息屏在 `app_ui_status.c` 的 `_charging()`。测试：`ap_cmd lcd bat 3900` 假装拔线，`bat 0` 假装插上，`bat 1` 假装充满，`ap_cmd lcd hour 23` 加一分钟不碰看息屏。电脑上看：`MAC_SEA="85 0 -1 0 0 0 0 14" python tests/mac_sheet.py out/sea.png 1 +charge:90`，参数含义见 `tests/mac_host.c`。倾斜方向反了就改 `imu_qmi8658.c` 的 `TILT_SIGN`。
+    - 看电量：运行 `python scripts/battery_view.py`，浏览器打开 http://localhost:8765，烧录时会自动让出串口。
+    - 校准电量：充满后拔掉 USB，放着用到自动关机，再插上 USB，发 `ap_cmd lcd bat` 读出每分钟的电压，运行 `python scripts/battery_curve.py out/serial.log` 得到新的表，填进 `battery.c` 的 `_percent()`。记录每 10 分钟存一次，中途断电重启会接着记，并记下重启原因；插过 USB 再拔才重新开始。
     - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
     - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms
     - 屏幕同步：TE（P9，60 Hz）下降沿后 2 ms 内才开始送一帧，否则等下一次，这样扫描线不会扫到写了一半的画面。做法是链接时用 `--wrap` 包住 SDK 的 `bk_lcd_qspi_frame_display`（见 `lcd_qspi_co5300.c`），LVGL 界面和动画都生效；收不到 TE 时 40 ms 后照常送。日志里的 `SYNC` 行是统计

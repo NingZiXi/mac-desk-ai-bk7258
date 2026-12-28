@@ -69,6 +69,7 @@ static int s_speech_len;
 static int s_percent = -1;
 static bool s_charging;
 static int s_count = -1;
+static mac_sea_t s_sea = {.leave = -1};
 static float s_level[FACE_LEVELS];
 static int s_mood;                          // the last emotion of the answer, for the talking Mac
 static uint32_t s_first_scene;
@@ -168,6 +169,11 @@ static bool _is_page(int id)                // for a new device: touching it doe
     return id >= MAC_PAGE_FIRST && id < MAC_COUNT;
 }
 
+static bool _draws_mac(int id)             // in every skin with pictures
+{
+    return _is_page(id) || id == MAC_CHARGE;
+}
+
 static bool _is_scene(int id)
 {
     return id >= MAC_FIRST && id <= MAC_SCENE_LAST;
@@ -214,6 +220,9 @@ static void _tap(float x, float y, uint32_t now)
         uint32_t cycle = DREAM_STEPS + IDLE_STEPS;      // on to the next scene
         s_skip += cycle - ((now - s_base_t0) / FACE_STEP_MS + s_skip) % cycle;
         return;
+    }
+    if (s_shown == MAC_CHARGE) {
+        return;                             // the sea answers itself, it sees the burst
     }
     if (face_is_dream(s_shown)) {
         if (s_ripples == FACE_RIPPLES) {
@@ -272,7 +281,7 @@ static void _touch(uint32_t now, face_in_t *in)
                 app_ui_next_skin();
             }
         }
-        if (s_stroke > STROKE_CELLS && !face_is_dream(s_shown) && !_is_scene(s_shown) && s_shown != FACE_SLEEP) {
+        if (s_stroke > STROKE_CELLS && !face_is_dream(s_shown) && !_is_scene(s_shown) && s_shown != FACE_SLEEP && s_shown != MAC_CHARGE) {
             app_ui_face_act(FACE_PET, 900);
         }
         in->gx = _unit((x - 57) / 45);
@@ -380,7 +389,7 @@ static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
         .level = s_test == FACE_NONE ? s_level : NULL,
         .caption = id == s_base ? s_caption : NULL,
         .speech = s_speech, .speech_len = s_speech_len,
-        .hot_spot = s_hot_spot, .code = s_code,
+        .sea = &s_sea, .hot_spot = s_hot_spot, .code = s_code,
         .mood = s_mood, .gaze = t->gaze, .gx = t->gx, .gy = t->gy,
         .burst = s_burst ? (now - s_burst_t0) / (float)BURST_MS : -1,
         .bx = s_px * CELL / MAC_CELL, .by = s_py * CELL / MAC_CELL,
@@ -479,12 +488,17 @@ static void _tick(lv_timer_t *timer)
         heard = h;
         in.level = s_level;
     }
+    if (id == MAC_CHARGE) {                             // moves to what it hears
+        float l[3];
+        mic_level_get(l, 3);
+        s_sea.loud = LV_MAX(LV_MAX(l[0], l[1]), l[2]);
+    }
     float cut = (now - s_cut_t0) / (float)CUT_MS;
     if (cut < 1) {
         s_redraw = true;
     }
     // The Mac moves smoothly (16: a new position in every frame), but leaves time for the audio while it listens and talks
-    int part = !s_mac || id == FACE_SLEEP ? 1 : id == FACE_LISTEN || id == FACE_TALK ? 2 : 16;
+    int part = !s_mac || id == FACE_SLEEP ? 1 : id == FACE_LISTEN || id == FACE_TALK ? 2 : id == MAC_CHARGE && s_sea.quiet > .9f ? 1 : 16;
     int step = (int)(n * part);
     if (s_burst) {
         s_burst = now - s_burst_t0 < BURST_MS;
@@ -580,7 +594,7 @@ static void _update(void)                   // take the screen or give it back
 {
     bool on = s_base != FACE_NONE || s_test != FACE_NONE;
 
-    s_mac = s_mac_skin || _is_page(s_test != FACE_NONE ? s_test : s_base);
+    s_mac = s_mac_skin || _draws_mac(s_test != FACE_NONE ? s_test : s_base);
 
     if (on && !s_timer) {
         if (!_init()) {
@@ -627,6 +641,13 @@ void app_ui_face_battery(int percent, bool charging)
 {
     s_percent = percent;
     s_charging = charging;
+}
+
+void app_ui_face_sea(const mac_sea_t *sea)
+{
+    float loud = s_sea.loud;
+    s_sea = *sea;
+    s_sea.loud = loud;
 }
 
 void app_ui_face_count(int seconds)
@@ -691,9 +712,9 @@ uint32_t app_ui_face_touched_at(void)
     return s_touched_at;
 }
 
-void app_ui_face_set_clock(uint32_t seconds)
+void app_ui_face_set_clock(uint32_t ms)
 {
-    s_clock_base = (int64_t)bk_aon_rtc_get_us() - (int64_t)(seconds % DAY_S) * 1000000;
+    s_clock_base = (int64_t)bk_aon_rtc_get_us() - (int64_t)(ms % (DAY_S * 1000)) * 1000;
     s_clock_ok = true;
 }
 

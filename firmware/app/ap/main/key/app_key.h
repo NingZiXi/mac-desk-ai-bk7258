@@ -13,7 +13,6 @@ typedef struct {
 
 typedef void (*app_key_handler_t)(app_event_t event);
 
-int key_app_get_power_gpio(void);
 void key_app_register_wakeup_source(void);
 void key_app_init(void);
 

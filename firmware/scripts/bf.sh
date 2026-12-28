@@ -1,6 +1,7 @@
 #!/bin/bash
 # build, flash, then run serial commands: bf.sh "cmd1" "cmd2" ...   (log: out/last.txt)
 cd "$(dirname "$0")/.."
+touch out/battery_pause; trap 'rm -f out/battery_pause' EXIT     # battery_view.py leaves the port free
 if [ "$1" != "-n" ]; then
 wsl.exe -d Ubuntu -- bash scripts/build.sh </dev/null > out/build.log 2>&1
 grep -n "error:\|Build failed" out/build.log && exit 1

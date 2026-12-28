@@ -36,8 +36,14 @@ static app_key_config_t* _find_key_config_by_gpio(uint32_t gpio_id)
     return NULL;
 }
 
+static bool s_down_at_start;       // the press that woke the device up: neither talk nor forget the Wi-Fi
+
 static void _trigger_key_event(app_event_t app_event)
 {
+    if (s_down_at_start) {
+        s_down_at_start = false;
+        return;
+    }
     if (app_event == APP_EVENT_NONE) {
         return;
     }
@@ -157,43 +163,10 @@ static void _key_double_press_cb(void *arg)
     }
 }
 
-int key_app_get_power_gpio(void)
+void key_app_register_wakeup_source(void)     // switched off because the battery is empty
 {
-    for (uint32_t i = 0; i < key_config_size; i++) {
-        if (key_config[i].gpio_id >= GPIO_NUM) {
-            continue;
-        }
-
-        if ((key_config[i].short_event == APP_EVENT_SHUTDOWN) || 
-            (key_config[i].double_event == APP_EVENT_SHUTDOWN) || 
-            (key_config[i].long_event == APP_EVENT_SHUTDOWN)) {
-            return key_config[i].gpio_id;
-        }
-    }
-
-    return -1;
-}
-
-void key_app_register_wakeup_source(void)
-{
-    for (uint32_t i = 0; i < key_config_size; i++) {
-        if (key_config[i].gpio_id >= GPIO_NUM) {
-            LOGE("invalid GPIO: %d\r\n", key_config[i].gpio_id);
-            continue;
-        }
-
-        if ((key_config[i].short_event == APP_EVENT_SHUTDOWN) || 
-            (key_config[i].double_event == APP_EVENT_SHUTDOWN) || 
-            (key_config[i].long_event == APP_EVENT_SHUTDOWN)) {
-            if (key_config[i].active_level == LOW_LEVEL_TRIGGER) {
-                bk_gpio_register_wakeup_source(key_config[i].gpio_id, GPIO_INT_TYPE_FALLING_EDGE);
-                LOGI("register wakeup source %d falling edge\r\n", key_config[i].gpio_id);
-            } else {
-                bk_gpio_register_wakeup_source(key_config[i].gpio_id, GPIO_INT_TYPE_RISING_EDGE);
-                LOGI("register wakeup source %d rising edge\r\n", key_config[i].gpio_id);
-            }
-        }
-    }
+    bk_gpio_register_wakeup_source(KEY1_GPIO, GPIO_INT_TYPE_FALLING_EDGE);
+    bk_gpio_register_wakeup_source(CHG_STAT_GPIO, GPIO_INT_TYPE_FALLING_EDGE);     // charging begins
 }
 
 void key_app_init(void)
@@ -201,6 +174,7 @@ void key_app_init(void)
     int ret = BK_OK;
 
     key_initialization();
+    s_down_at_start = bk_gpio_get_input(KEY1_GPIO) == 0;
 
     for (uint32_t i = 0; i < key_config_size; i++) {
         if (key_config[i].gpio_id >= GPIO_NUM) {

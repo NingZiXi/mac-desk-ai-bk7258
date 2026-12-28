@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "face_draw.h"
+#include "mac_draw.h"
 
 // Plays the skins "big face" (pictures: face_draw.h) and "little Mac" (mac_draw.h) over the whole
 // screen: what to show, touch reactions, transitions. Call everything with the LVGL lock held.
@@ -25,13 +26,16 @@ void app_ui_face_setup(const char *hot_spot, const char *code);
 // Battery in percent, < 0: not known. The little Mac always shows it, the big face only when it is low.
 void app_ui_face_battery(int percent, bool charging);
 
+// For MAC_CHARGE, copied; the loudness is added here.
+void app_ui_face_sea(const mac_sea_t *sea);
+
 // Seconds left of a countdown, below the idle big face; < 0: none. (The little Mac shows it as caption.)
 void app_ui_face_count(int seconds);
 
 void app_ui_face_refresh(void);     // send a frame even if the picture stays the same
 
-// The clock dream is left out until the time is known. seconds: local time of day.
-void app_ui_face_set_clock(uint32_t seconds);
+// The clock dream is left out until the time is known. ms: local time of day.
+void app_ui_face_set_clock(uint32_t ms);
 int app_ui_face_hour(void);         // 0..23, < 0: not known
 
 // For tests: show id (FACE_NONE = back to normal) and log the frame rate; n >= 0 stops the animation there.

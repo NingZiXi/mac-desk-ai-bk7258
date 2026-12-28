@@ -1,6 +1,7 @@
 #ifndef __APP_UI_H__
 #define __APP_UI_H__
 
+#include <stdint.h>
 #include <stdbool.h>
 
 #ifdef __cplusplus
@@ -84,7 +85,8 @@ bool app_ui_play(const char *name);
  * @param epoch_ms Unix time in ms
  * @param tz_min offset of the local time in minutes
  */
-void app_ui_set_time(double epoch_ms, int tz_min);
+void app_ui_set_time_zone(int min);         // minutes east of UTC
+bool app_ui_set_time(int64_t epoch_ms);     // UTC; false: too early, there is no display yet
 
 #ifdef __cplusplus
 }

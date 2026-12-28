@@ -123,6 +123,10 @@ static void _manager_task(void *arg)
                     {
                         ota_instance()->super.start();
                     }
+                    else                        // set up again without a restart: nothing else would end this state
+                    {
+                        module->m_system_status = SYSTEM_STATUS_DEV_ACTIVED;
+                    }
                 }
                 break;
 

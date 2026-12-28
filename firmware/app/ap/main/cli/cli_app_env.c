@@ -88,6 +88,18 @@ static void cli_env_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
         }
     } else if (os_strcmp(argv[1], "page") == 0) {
         bool ap = argc > 2 && os_strcmp(argv[2], "ap") == 0;
+        if (argc > 2 && (os_strcmp(argv[2], "join") == 0 || os_strcmp(argv[2], "bad") == 0)) {
+            // as if a phone had sent the form: the stored network, or with a wrong password
+            static net_info_t info;
+            sysMsg_t msg = {.event = SYSTEM_EVENT_NET_CONFIGING, .param = &info};
+            if (env_module_instance()->getNetInfo(&info) == BK_OK) {
+                if (os_strcmp(argv[2], "bad") == 0) {
+                    os_strcpy(info.pwd, "wrong-password");
+                }
+                system_manager_instance()->send_msg(&msg);
+            }
+            return;
+        }
         if (ap) {
             system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_NET_NULL);
         }

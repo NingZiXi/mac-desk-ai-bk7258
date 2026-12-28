@@ -45,6 +45,12 @@ LV_FONT_DECLARE(font_cn_28);
 #define NIGHT_TO        7
 #define NIGHT_PERCENT   40          // of the brightness that is set, at night while nobody uses it
 #define SLEEP_PERCENT   25          // the same while it sleeps
+#define CHARGE_PERCENT  30          // the same on the charging page when nobody is there
+#define CALM_MS         300000      // nobody is there: not touched for this long, by day ..
+#define CALM_NIGHT_MS   60000       // .. and at night
+#define LEAVE_MS        4500        // the water runs off after the cable was pulled out
+#define STOPPED_MS      15000       // plugged in, but the charger does nothing for this long: say so
+#define GREET_MS        15000       // at power-on it greets first
 #define DIM_LOWEST      3
 #define DIM_MS          3000        // it gets dark slowly
 #define LIGHT_MS        300         // and bright quickly
@@ -188,9 +194,67 @@ static void _touch_dot(void)
     }
 }
 
+static bool _is_night(void)
+{
+    int hour = app_ui_face_hour();
+    return hour >= 0 && (hour >= NIGHT_FROM || hour < NIGHT_TO);
+}
+
+// The charging page takes the place of dreams and sleep as long as the cable is plugged in, also when the battery
+// is full, and says goodbye when it is pulled out. rest: the device has nothing to do. Returns whether to show it;
+// s_sea is what it shows.
+static mac_sea_t s_sea = {.leave = -1};
+
+static bool _charging(const battery_t *b, bool rest, uint32_t now)
+{
+    static bool was_on, was_full, showing;
+    static uint32_t left_at, last, stopped_at;
+    bool on = b->usb && b->percent >= 0;
+    bool full = on && (b->full || (was_full && b->percent >= 90));     // now and then it tops up
+    float dt = LV_MIN(now - last, 200);
+
+    last = now;
+    if (on && !was_on) {
+        LOGI("charging page: plugged in\n");
+        if (rest && now > GREET_MS) {
+            s_idle_since = now - DREAM_AFTER_MS;    // at once
+        }
+    }
+    if (full && !was_full) {
+        LOGI("charging page: full\n");
+    }
+    if (was_on && !on) {
+        left_at = now;
+        if (!showing || b->usb) {
+            left_at -= LEAVE_MS;                    // nothing to say goodbye to
+        }
+    }
+    was_on = on;
+    was_full = full;
+    if (!on || b->charging || full) {
+        stopped_at = now;
+    }
+
+    uint32_t quiet = now - s_idle_since;
+    s_sea.leave = on || now - left_at >= LEAVE_MS || !showing ? -1 : (now - left_at) / (float)LEAVE_MS;
+    bool show = rest && (s_sea.leave >= 0 || (on && (int32_t)quiet >= DREAM_AFTER_MS));
+    if (showing && !show && !on) {
+        s_idle_since = now;                         // awake for a moment
+    }
+    bool calm = show && on && quiet - DREAM_AFTER_MS > (_is_night() ? CALM_NIGHT_MS : CALM_MS);
+    s_sea.quiet = !show ? 0 : calm ? LV_MIN(1, s_sea.quiet + dt / 4000) : LV_MAX(0, s_sea.quiet - dt / 600);
+    s_sea.percent = b->percent;
+    s_sea.full = full;
+    s_sea.stopped = now - stopped_at > STOPPED_MS;
+    s_sea.tilt = imu_tilt();
+    s_sea.push = imu_push();
+    showing = show;
+    return show;
+}
+
 // Which face, once nothing happens: it dreams, later it sleeps. Touching it while it dreams only
 // stirs the picture and keeps it from falling asleep.
-static int _resting(int f, system_status_e st, uint32_t now)
+static int _resting(int f, system_status_e st, const battery_t *bat, uint32_t now)
 {
     static uint32_t seen;
     static int last;
@@ -198,10 +262,13 @@ static int _resting(int f, system_status_e st, uint32_t now)
 
     if (touched != seen) {
         seen = touched;
-        s_idle_since = last == FACE_AUTO ? touched - DREAM_AFTER_MS : touched;
+        s_idle_since = last == FACE_AUTO || last == MAC_CHARGE ? touched - DREAM_AFTER_MS : touched;
     }
     // also while the server cannot be reached: nothing else to show then
-    if (f == FACE_IDLE || st == SYSTEM_STATUS_NET_CONNECTED) {
+    bool rest = f == FACE_IDLE || st == SYSTEM_STATUS_NET_CONNECTED;
+    if (_charging(bat, rest, now)) {
+        f = MAC_CHARGE;
+    } else if (rest) {
         uint32_t quiet = now - s_idle_since;
         f = (int32_t)quiet < DREAM_AFTER_MS ? f : quiet >= SLEEP_AFTER_MS ? FACE_SLEEP : FACE_AUTO;
     }
@@ -230,9 +297,8 @@ static void _dim(int f, uint32_t now)
     static float level = -1;
     static uint32_t last;
     static int sent = -1;
-    int hour = app_ui_face_hour();
-    bool night = hour >= 0 && (hour >= NIGHT_FROM || hour < NIGHT_TO);
-    int part = f == FACE_SLEEP ? SLEEP_PERCENT : f == FACE_AUTO && night ? NIGHT_PERCENT : 100;
+    int part = f == FACE_SLEEP ? SLEEP_PERCENT : f == FACE_AUTO && _is_night() ? NIGHT_PERCENT :
+               f == MAC_CHARGE && s_sea.quiet > .5f ? CHARGE_PERCENT : 100;
     int want = LV_MAX(s_bright * part / 100, LV_MIN(s_bright, DIM_LOWEST));
     float ms = LV_MIN(now - last, 200);
 
@@ -325,7 +391,7 @@ static const char *_caption(system_status_e st, const char *count)
 
 static void _tick(lv_timer_t *t)
 {
-    static int last = -1, drawn = -1;
+    static int last = -1, drawn = -1, last_f;
     system_status_e st = system_manager_instance()->m_system_status;
     state_view_t v = _view(st);
     uint32_t now = lv_tick_get();
@@ -334,13 +400,17 @@ static void _tick(lv_timer_t *t)
     _take_brightness();
     bool ring;
     const char *count = _countdown(st, &ring);
-    if (count) {
+    if (count && last_f != MAC_CHARGE) {
         s_idle_since = now;             // no dreams: it shows the time
     }
     if (imu_shaken(now)) {
         LOGI("shaken\n");
-        s_idle_since = now;             // it wakes up
-        app_ui_face_act(FACE_DIZZY, DIZZY_MS);
+        if (last_f == MAC_CHARGE) {
+            s_idle_since = now - DREAM_AFTER_MS;    // a storm at sea
+        } else {
+            s_idle_since = now;         // it wakes up
+            app_ui_face_act(FACE_DIZZY, DIZZY_MS);
+        }
     }
     battery_t bat = battery_get();
     app_ui_face_battery(bat.percent, bat.charging);
@@ -359,16 +429,23 @@ static void _tick(lv_timer_t *t)
     int f = _face(st);
     bool page = f >= MAC_PAGE_FIRST;
     if (!page) {
-        f = s_skin != APP_UI_SKIN_TEXT ? _resting(f, st, now) : FACE_NONE;
+        f = s_skin != APP_UI_SKIN_TEXT ? _resting(f, st, &bat, now) : FACE_NONE;
     }
     if (ring && f != FACE_NONE && !page) {
         f = FACE_SHOCK;
     }
+    if (bat.notice == BATTERY_EMPTY || (bat.notice == BATTERY_LOW && v.mood == MOOD_IDLE)) {
+        f = bat.notice == BATTERY_EMPTY ? MAC_EMPTY : MAC_LOW;
+        page = true;
+        s_idle_since = now;
+    }
     if (count && v.mood == MOOD_IDLE) {
         v.hint = count;
     }
-    app_ui_face_text(page ? (st == SYSTEM_STATUS_NET_NULL ? s_setup_why : NULL) : ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
+    app_ui_face_text(page ? (f == MAC_SETUP ? s_setup_why : NULL) : ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
+    app_ui_face_sea(&s_sea);
     app_ui_face_base(f);
+    last_f = f;
     _dim(f, now);
     if (f != FACE_NONE) {
         return;                         // the labels must not change now, see app_ui_face.h
@@ -573,13 +650,22 @@ bool app_ui_play(const char *name)
     return ok;
 }
 
-void app_ui_set_time(double epoch_ms, int tz_min)
+static int s_tz_min = 480;          // China, until the server says otherwise
+
+void app_ui_set_time_zone(int min)
 {
-    if (epoch_ms > 1.6e12 && display_module_instance()->isDispReady()) {
-        lv_vendor_disp_lock();
-        app_ui_face_set_clock((uint32_t)(((int64_t)(epoch_ms / 1000) + tz_min * 60) % 86400));
-        lv_vendor_disp_unlock();
+    s_tz_min = min;
+}
+
+bool app_ui_set_time(int64_t epoch_ms)
+{
+    if (epoch_ms < 1600000000000LL || !display_module_instance()->isDispReady()) {
+        return false;
     }
+    lv_vendor_disp_lock();
+    app_ui_face_set_clock((uint32_t)((epoch_ms + s_tz_min * 60000LL) % 86400000));
+    lv_vendor_disp_unlock();
+    return true;
 }
 
 void app_ui_display_wifi_status(bool status)

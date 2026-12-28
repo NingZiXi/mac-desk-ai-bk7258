@@ -25,9 +25,15 @@
 #define SHAKE_TURNS     4           // changes of direction ..
 #define SHAKE_GAP_MS    400         // .. that follow each other this fast
 
+#define TILT_SIGN       1           // -1 if the water runs uphill
+#define UPRIGHT_G       0.35f       // less gravity than this along the board: it lies flat, there is no side
+#define PUSH_G          0.06f       // noise
+#define PUSH_RANGE      0.8f
+
 volatile uint32_t imu_fake_until;
 bool imu_log;
 static bool s_ready;
+static float s_tilt, s_push;
 
 static bk_err_t _reg(uint8_t reg, uint8_t *data, uint32_t len, bool write)
 {
@@ -93,6 +99,39 @@ bool imu_detect_shake(const float a[3], uint32_t now)
     return true;
 }
 
+// The angle between gravity now and gravity as it has been for a while, both along the board. This way it does
+// not matter how the sensor is turned on the board, only from which side one looks at it.
+static void _motion(const float a[3])
+{
+    static float slow[3], usual[2];
+    static bool first = true;
+    float d = 0;
+
+    for (int i = 0; i < 3; i++) {
+        slow[i] = first ? a[i] : slow[i] + (a[i] - slow[i]) * .2f;
+        d += (a[i] - slow[i]) * (a[i] - slow[i]);
+    }
+    for (int i = 0; i < 2; i++) {
+        usual[i] = first ? a[i] : usual[i] + (a[i] - usual[i]) * .002f;    // 20 s
+    }
+    first = false;
+    float g = sqrtf(slow[0] * slow[0] + slow[1] * slow[1]), u = sqrtf(usual[0] * usual[0] + usual[1] * usual[1]);
+    float t = g < UPRIGHT_G || u < UPRIGHT_G ? 0 : TILT_SIGN * (usual[0] * slow[1] - usual[1] * slow[0]) / (g * u);
+    s_tilt = t < -1 ? -1 : t > 1 ? 1 : t;
+    float p = (sqrtf(d) - PUSH_G) / PUSH_RANGE;
+    s_push = p < 0 ? 0 : p > 1 ? 1 : p;
+}
+
+float imu_tilt(void)
+{
+    return s_tilt;
+}
+
+float imu_push(void)
+{
+    return s_push;
+}
+
 bool imu_shaken(uint32_t now)
 {
     uint8_t b[6];
@@ -111,6 +150,7 @@ bool imu_shaken(uint32_t now)
         LOGI("IMU %d %d %d mg\n", (int)(a[0] * 1000), (int)(a[1] * 1000), (int)(a[2] * 1000));
         imu_log = false;
     }
+    _motion(a);
     static uint32_t start;
     start = start ? start : now;
     return imu_detect_shake(a, now) && now - start > 2000;      // the filter needs a moment

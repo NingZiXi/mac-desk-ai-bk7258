@@ -27,6 +27,61 @@ static beken_semaphore_t conn_sem = NULL;
 static char g_header[WEB_HEAD_LEN] = {0};
 static uint8_t* ws_recv_buf = NULL;
 
+// The SDK frees a client by itself when its connection ends, right after WEBSOCKET_EVENT_CLOSED. So the pointer is only
+// used between _borrow() and _give_back(), and that event waits until nobody has it.
+static beken_mutex_t client_lock = NULL;
+static int client_users = 0;
+
+static transport _borrow(bool take_away)        // take_away: nobody gets it after this
+{
+    pws_module_t *module = protocol_websocket_instance();
+
+    if (client_lock == NULL) {
+        return NULL;
+    }
+    rtos_lock_mutex(&client_lock);
+    transport client = module->wss_client;
+    client_users += client != NULL;
+    if (take_away) {
+        module->wss_client = NULL;
+    }
+    rtos_unlock_mutex(&client_lock);
+    return client;
+}
+
+static void _give_back(void)
+{
+    rtos_lock_mutex(&client_lock);
+    client_users--;
+    rtos_unlock_mutex(&client_lock);
+}
+
+static bool _is_old(transport client)           // a new connection has taken its place
+{
+    transport now = protocol_websocket_instance()->wss_client;
+    return now != NULL && now != client;
+}
+
+static void _forget(transport client)
+{
+    pws_module_t *module = protocol_websocket_instance();
+    int users;
+
+    rtos_lock_mutex(&client_lock);
+    if (module->wss_client == client) {
+        module->wss_client = NULL;
+    }
+    rtos_unlock_mutex(&client_lock);
+    do {
+        rtos_lock_mutex(&client_lock);
+        users = client_users;
+        rtos_unlock_mutex(&client_lock);
+        if (users > 0) {
+            rtos_delay_milliseconds(5);
+        }
+    } while (users > 0);
+}
+
 static void _web_get_header(void)
 {
 #if !CONFIG_WSS_INFO_BY_USER
@@ -191,12 +246,17 @@ static void _protocol_websocket_event_handle(void* event_handler_arg, char *even
             
             case WEBSOCKET_EVENT_CLOSED:
                 LOGE("WEBSOCKET_EVENT_CLOSED\r\n");
-                _protoccol_websocket_net_null();
+                if (!_is_old(data->client)) {
+                    _protoccol_websocket_net_null();
+                }
+                _forget(data->client);
                 break;
                 
             case WEBSOCKET_EVENT_DISCONNECTED:
                 LOGE("WEBSOCKET_EVENT_DISCONNECTED\r\n");
-                _protoccol_websocket_net_null();
+                if (!_is_old(data->client)) {
+                    _protoccol_websocket_net_null();
+                }
                 break;
                 
             case WEBSOCKET_EVENT_DATA:
@@ -238,10 +298,13 @@ static void _protocol_websocket_event_handle(void* event_handler_arg, char *even
 static void _protocl_websocket_send_audio(uint8_t* opus, int len)
 {
     int ret = 0;
-    pws_module_t* ws_module = protocol_websocket_instance();
     
     /*send json data*/
-    ret = websocket_client_send_binary(ws_module->wss_client, (char*)opus, len, WSS_TX_TIME);
+    transport client = _borrow(false);
+    ret = websocket_client_send_binary(client, (char*)opus, len, WSS_TX_TIME);
+    if (client != NULL) {
+        _give_back();
+    }
     if(ret < 0){
         LOGE("send audio err\r\n");
         _protoccol_websocket_net_null();
@@ -252,10 +315,13 @@ static void _protocol_websocket_send_text(uint8_t* json)
 {
     LOGI("\r\n%s\r\n", json);
     int ret = 0;
-    pws_module_t* ws_module = protocol_websocket_instance();
     
     /*send json data*/
-    ret = websocket_client_send_text(ws_module->wss_client, (char*)json, strlen((char*)json), WSS_TX_TIME);
+    transport client = _borrow(false);
+    ret = websocket_client_send_text(client, (char*)json, strlen((char*)json), WSS_TX_TIME);
+    if (client != NULL) {
+        _give_back();
+    }
     if(ret < 0){
         LOGE("send text err\r\n");
         _protoccol_websocket_net_null();
@@ -278,6 +344,9 @@ static int _pw_init(void)
 
     wss_conn_cfg.ws_event_handler = _protocol_websocket_event_handle;
     rtos_init_semaphore_ex(&conn_sem, 1, 0);
+    if (client_lock == NULL) {
+        rtos_init_mutex(&client_lock);
+    }
 
     return 0;
 }
@@ -312,23 +381,17 @@ static int _pw_start(void)
 
 static int _pw_stop(void)
 {
-    int ret =0;
-    pws_module_t* wss_manager = protocol_websocket_instance();
+    transport client = _borrow(true);
 
-    do{
-        if(wss_manager->wss_client == NULL){
-            LOGE("wss client is NULL\r\n");
-            break;
-        }
-
-        ret = websocket_client_destroy(wss_manager->wss_client);
-        if(ret != BK_OK){
-            LOGE("wss client config already destroy\r\n");
-            break;
-        }
-
-        wss_manager->wss_client = NULL;
-    }while(0);
+    if (client == NULL) {
+        LOGI("no connection\r\n");
+        return BK_OK;
+    }
+    int ret = websocket_client_destroy(client);     // its task ends and frees it
+    if (ret != BK_OK) {
+        LOGE("connection has ended already\r\n");
+    }
+    _give_back();
 
     return ret;
 }

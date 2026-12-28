@@ -6,8 +6,9 @@
 //   ap_cmd lcd talk [hold]       an answer of three sentences; hold = keep it on for 3 s more
 //   ap_cmd lcd touch x y [dx ms] a finger on the screen
 //   ap_cmd lcd shake             as if the device were shaken for 1.5 s
-//   ap_cmd lcd hour <h>          pretend it is that hour, until the next start
+//   ap_cmd lcd hour <h>          pretend it is that hour, until the time is fetched again
 //   ap_cmd lcd sense             battery and acceleration
+//   ap_cmd lcd bat [mV]          as if on battery, 1 = as if full on USB, 0 = real again; without: the last discharge
 //   ap_cmd lcd cells             print the frame buffer on the grid of the face skin
 //   ap_cmd lcd dump              print the frame buffer, for scripts/fb_dump.py
 //   ap_cmd lcd skin face|mac|text        kept over power-off
@@ -44,7 +45,7 @@
 #define LOGI(...) BK_LOGI(TAG, ##__VA_ARGS__)
 #define LOGE(...) BK_LOGE(TAG, ##__VA_ARGS__)
 
-#define LCD_OPS "face|emo|say|talk|touch|shake|hour|sense|cells|dump|skin"
+#define LCD_OPS "face|emo|say|talk|touch|shake|hour|sense|bat|press|cells|dump|skin"
 
 #if CONFIG_LCD
 // The frame buffer on the grid of the face skin, one digit per cell (scripts/face_check.py)
@@ -116,9 +117,9 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
         imu_fake_until = rtos_get_time() + 1500;
         goto out;
     }
-    if (os_strcmp(op, "hour") == 0 && argc > 2) {        // pretend it is that hour, until the next start
+    if (os_strcmp(op, "hour") == 0 && argc > 2) {        // pretend it is that hour, until the time is fetched again
         lv_vendor_disp_lock();
-        app_ui_face_set_clock(os_strtoul(argv[2], NULL, 10) * 3600);
+        app_ui_face_set_clock(os_strtoul(argv[2], NULL, 10) * 3600000);
         lv_vendor_disp_unlock();
         goto out;
     }
@@ -138,8 +139,20 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
     }
     if (os_strcmp(op, "sense") == 0) {
         battery_t b = battery_get();
-        LOGI("BAT %d %%, %d mV, usb %d, charging %d\n", b.percent, b.mv, b.usb, b.charging);
+        LOGI("BAT %d %%, %d mV, usb %d, charging %d, full %d\n", b.percent, b.mv, b.usb, b.charging, b.full);
         imu_log = true;
+        goto out;
+    }
+    if (os_strcmp(op, "bat") == 0) {        // bat <mV>: as if on battery, 1 = as if full, 0 = real again; bat: the last discharge
+        if (argc > 2) {
+            battery_fake(os_strtoul(argv[2], NULL, 10));
+        } else {
+            battery_log_print();
+        }
+        goto out;
+    }
+    if (os_strcmp(op, "press") == 0) {      // like the button: talk
+        system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_DIALOG_START);
         goto out;
     }
     if (os_strcmp(op, "cells") == 0) {

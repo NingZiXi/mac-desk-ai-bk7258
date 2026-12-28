@@ -8,6 +8,7 @@
 #define PROMPT_NETWORK_PROVISION_SUCCESS     "/if0/prompts/network_provision_success_16k_mono_16bit_zh.mp3"
 #define PROMPT_POWER_ON                      "/if0/prompts/power_on_16k_mono_16bit_zh.mp3"
 #define PROMPT_SHUTDOWN                      "/if0/prompts/shutdown_16k_mono_16bit_zh.mp3"
+#define PROMPT_LOW_BATTERY                   "/if0/prompts/low_battery_16k_mono_16bit_zh.mp3"
 #define PROMPT_FACTORY_RESET                 "/if0/prompts/factory_reset_16k_mono_16bit_zh.mp3"
 #define PROMPT_NETWORK_CONNECTED             "/if0/prompts/network_connected_16k_mono_16bit_zh.mp3"
 #define PROMPT_NETWORK_DISCONNECTED          "/if0/prompts/network_disconnected_16k_mono_16bit_zh.mp3"

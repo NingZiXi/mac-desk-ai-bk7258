@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>电池电量</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; padding:20px; background:#d8d4c7; color:#1c1c1a;
+         font:14px/1.6 "Microsoft YaHei", system-ui, sans-serif; display:flex; justify-content:center; align-items:flex-start; }
+  .win { width:100%; max-width:560px; background:#fdfcf7; border:2px solid #1c1c1a; border-radius:6px; }
+  .bar { height:30px; border-bottom:2px solid #1c1c1a; display:flex; align-items:center; justify-content:center; padding:0 8px;
+         background:repeating-linear-gradient(#fdfcf7 0 2px, #1c1c1a 2px 3px) center/100% 18px no-repeat; }
+  .bar span { background:#fdfcf7; padding:0 12px; font-weight:700; }
+  .in { padding:20px; }
+  .top { display:flex; gap:22px; align-items:center; flex-wrap:wrap; }
+  .bat { flex:none; }
+  .pct { font-size:60px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
+  .pct small { font-size:26px; }
+  .st { font-size:17px; font-weight:700; margin-top:8px; }
+  .msg { margin:18px 0 0; padding:10px 12px; border:1px solid #1c1c1a; border-radius:4px; background:#f1eee3; }
+  dl { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; }
+  dt { color:#6a675d; font-size:12px; } dd { margin:0; font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; }
+  h2 { font-size:14px; margin:0 0 4px; }
+  svg text { font-size:11px; fill:#6a675d; }
+  .note { color:#6a675d; font-size:12px; margin:10px 0 0; }
+  .old { opacity:.45; }
+</style>
+</head>
+<body>
+<main class="win">
+  <div class="bar"><span>电池电量</span></div>
+  <div class="in">
+    <div class="top" id="top">
+      <svg class="bat" width="150" height="80" viewBox="0 0 150 80" aria-hidden="true">
+        <rect x="2" y="2" width="132" height="76" rx="6" fill="#fff" stroke="#1c1c1a" stroke-width="4"/>
+        <rect x="136" y="26" width="12" height="28" rx="2" fill="#1c1c1a"/>
+        <rect id="fill" x="10" y="10" width="0" height="60" rx="2"/>
+        <path id="bolt" d="M74 14 52 44h14l-6 22 24-31H69z" fill="#fff" stroke="#1c1c1a" stroke-width="3" stroke-linejoin="round" visibility="hidden"/>
+      </svg>
+      <div><div class="pct"><span id="pct">--</span><small> %</small></div><div class="st" id="st">正在读取</div></div>
+    </div>
+    <p class="msg" id="msg">正在连接板子。</p>
+    <dl>
+      <div><dt>电池电压</dt><dd id="mv">--</dd></div>
+      <div><dt>最近半小时</dt><dd id="rate">--</dd></div>
+      <div><dt>上次读数</dt><dd id="when">--</dd></div>
+    </dl>
+    <h2>电压变化</h2>
+    <svg id="plot" width="100%" viewBox="0 0 520 190" role="img" aria-label="电压变化曲线"></svg>
+    <p class="note">百分比还没校准，只能参考。判断充满以上面的状态为准。</p>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const hm = t => new Date(t * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' });
+const ago = s => s < 60 ? s + ' 秒前' : s < 3600 ? Math.floor(s / 60) + ' 分钟前' : Math.floor(s / 3600) + ' 小时 ' + Math.floor(s % 3600 / 60) + ' 分前';
+const mean = a => a.reduce((x, r) => x + r[1], 0) / a.length;
+
+function plot(rows, now) {
+  const L = 44, R = 512, T = 8, B = 162;
+  const r = rows.filter(x => x[0] > now - 24 * 3600 && x[1] > 2500);
+  if (r.length < 2) { $('plot').innerHTML = '<text x="190" y="90">多等几次读数就有曲线了</text>'; return; }
+  const t0 = r[0][0], t1 = Math.max(r[r.length - 1][0], t0 + 60);
+  let lo = Math.min(...r.map(x => x[1])), hi = Math.max(...r.map(x => x[1]), 4200);
+  lo = Math.floor((lo - 20) / 100) * 100; hi = Math.ceil(hi / 100) * 100;
+  const X = t => L + (t - t0) / (t1 - t0) * (R - L), Y = v => B - (v - lo) / (hi - lo) * (B - T);
+  let s = '';
+  const st = hi - lo > 500 ? 200 : 100;
+  for (let v = lo; v <= hi; v += st)
+    s += `<path d="M${L} ${Y(v)}H${R}" stroke="#ddd9cc"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${(v / 1000).toFixed(1)} V</text>`;
+  s += `<path d="M${L} ${Y(4200)}H${R}" stroke="#1c1c1a" stroke-dasharray="4 4"/><text x="${R}" y="${Y(4200) + 13}" text-anchor="end">4.2 V</text>`;
+  let d = '', last = 0;
+  r.forEach((x, i) => {                          // average of the neighbours; a dotted line where nothing was read
+    const v = mean(r.slice(Math.max(0, i - 3), i + 4).filter(y => Math.abs(y[0] - x[0]) < 120));
+    if (last && x[0] - last[0] > 300) s += `<path d="M${X(last[0])} ${Y(last[1])}L${X(x[0])} ${Y(v)}" stroke="#8d8a7e" stroke-width="2" stroke-dasharray="2 5" fill="none"/>`, d += 'M';
+    else d += last ? 'L' : 'M';
+    d += X(x[0]).toFixed(1) + ' ' + Y(v).toFixed(1); last = [x[0], v];
+  });
+  s += `<path d="${d}" fill="none" stroke="#2f6f4f" stroke-width="2.5" stroke-linejoin="round"/>`;
+  s += `<text x="${L}" y="182">${hm(t0)}</text><text x="${R}" y="182" text-anchor="end">${hm(t1)}</text>`;
+  $('plot').innerHTML = s;
+}
+
+function show(d) {
+  const r = d.rows, b = r[r.length - 1];
+  const live = d.link === 'ok' && b && d.now - b[0] < 40;
+  $('top').className = 'top' + (live ? '' : ' old');
+  let st = '正在读取', msg = '正在连接板子。';
+  if (b) {
+    const near = r.filter(x => x[0] > b[0] - 60), mv = Math.round(mean(near) / 10) * 10;
+    const pct = Math.round(near.reduce((a, x) => a + x[2], 0) / near.length), full = b[5];
+    $('pct').textContent = b[2] < 0 ? '--' : full ? 100 : pct;
+    $('fill').setAttribute('width', 1.16 * Math.max(0, full ? 100 : pct));
+    $('fill').setAttribute('fill', pct <= 15 ? '#c0392b' : '#4f9a72');
+    $('bolt').setAttribute('visibility', live && b[4] ? 'visible' : 'hidden');
+    $('mv').textContent = (mv / 1000).toFixed(2) + ' V';
+    $('when').textContent = ago(Math.max(0, d.now - b[0]));
+    const old = r.filter(x => x[0] > b[0] - 2100 && x[0] < b[0] - 1500);
+    $('rate').textContent = old.length ? (x => (x > 0 ? '+' : '') + x + ' mV')(Math.round(mean(near) - mean(old))) : '还不够久';
+    if (b[2] < 0) { st = '没有接电池'; msg = '板子读不到电池，检查 J2 插头。'; }
+    else if (full) { st = '充满了'; msg = '可以拔掉 USB，让它一直用到自动关机。'; }
+    else if (b[4]) { st = '正在充电'; msg = '还没充满，先别拔 USB。'; }
+    else { st = '插着 USB，没在充电'; msg = '充电芯片停下了，但没有报告充满。如果一直这样，告诉 Claude。'; }
+  }
+  if (!live) {
+    if (d.link === 'gone') { st = 'USB 没连接'; msg = '拔掉 USB 后电脑读不到电量，这是正常的，板子会自己记录。上面是拔掉前的读数。'; }
+    if (d.link === 'silent') { st = '板子没有回应'; msg = '串口还在，但板子没有回答，可能是电源开关没打开。'; }
+    if (d.link === 'busy') { st = '串口被占用'; msg = '别的程序正在用串口，用完会自动恢复。'; }
+    if (d.link === 'paused') { st = '暂停读取'; msg = '正在烧录或测试，完成后会自动恢复。'; }
+    if (d.link === 'wait') st = '正在读取';
+    if (d.link === 'wait' && b) msg = '已连接，等板子回答。';
+  }
+  $('st').textContent = st; $('msg').textContent = msg;
+  document.title = (live ? $('pct').textContent + '% ' : '') + st;
+  plot(r, d.now);
+}
+
+async function tick() {
+  try { show(await (await fetch('/data')).json()); }
+  catch (e) { $('st').textContent = '页面程序没在运行'; $('msg').textContent = '让 Claude 重新打开电量页面。'; $('top').className = 'top old'; }
+}
+tick(); setInterval(tick, 3000);
+</script>
+</body>
+</html>

@@ -16,7 +16,9 @@
     X(BALLOON, "balloon") X(XRAY, "xray") X(PRINT, "print") X(CASCADE, "cascade") X(UFO, "ufo") \
     X(PIANO, "piano") X(GLOBE, "globe") X(SURF, "surf") X(PARADE, "parade") \
     X(TYPE, "type") X(MOUSE, "mouse")       /* reactions to a touch */ \
-    X(SETUP, "setup") X(JOIN, "join") X(ACTIVE, "active")   /* pages for a new device, in every skin */
+    X(CHARGE, "charge")                     /* while it charges, in every skin with pictures */ \
+    X(SETUP, "setup") X(JOIN, "join") X(ACTIVE, "active")   /* pages for a new device, in every skin */ \
+    X(LOW, "low") X(EMPTY, "empty")         /* pages about the battery */
 
 enum {
     MAC_FIRST = FACE_COUNT + 1,             // FACE_COUNT is FACE_AUTO of the player
@@ -28,6 +30,17 @@ enum {
     MAC_SCENE_LAST = MAC_PARADE,
     MAC_PAGE_FIRST = MAC_SETUP,
 };
+
+typedef struct {                // for MAC_CHARGE
+    int percent;
+    bool full;
+    bool stopped;               // USB is there, but the charger does nothing
+    float leave;                // the cable was pulled out: 0..1 while the water runs off, < 0: no
+    float quiet;                // 0..1: nobody is there, only the sleeping Mac, the time and the surface
+    float tilt;                 // -1..1, > 0: the right side is lower
+    float push;                 // 0..1, how much it is being knocked or shaken
+    float loud;                 // 0..1, sounds around it
+} mac_sea_t;
 
 typedef struct {
     int hour, min;              // hour < 0: not known, not shown
@@ -44,6 +57,7 @@ typedef struct {
     float gx, gy;               // where, -1..1
     float burst;                // 0..1: sparks fly from the place that was tapped, < 0: none
     float bx, by;               // that place, in cells
+    const mac_sea_t *sea;       // for MAC_CHARGE
     int dx, dy;                 // moves the whole picture (against burn-in)
 } mac_in_t;
 

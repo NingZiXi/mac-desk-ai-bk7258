@@ -28,6 +28,7 @@ set(srcs
     ./main/ui/lcd_qspi_co5300.c
 
     ./main/net_config/wifi_setup.c
+    ./main/net_config/net_time.c
     ./main/net_config/setup_http.c
     ./main/net_config/setup_page.c
 )

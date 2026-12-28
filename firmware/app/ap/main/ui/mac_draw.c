@@ -1217,6 +1217,33 @@ static void _join(float fn)                         // the phone has sent the pa
     _signal(176, 38, 4, n / 5 % 4 - 1);
 }
 
+static void _battery(float fn, bool empty)          // low: it is tired; empty: it falls asleep before it is switched off
+{
+    int n = (int)fn, x = 172, y = 42;
+    float b = _wave(fn, empty ? 40 : 24);
+    actor_t a = _new(2);
+
+    a.eye = empty ? EYE_SLEEP : _blink(n) ? EYE_SHUT : EYE_OPEN;
+    a.mouth = empty ? MOUTH_TINY : MOUTH_FROWN;
+    a.blush = false;
+    a.gx = 3;
+    a.gy = -2;
+    a.rot = empty ? .1f : .04f * b;
+    _squash(&a, .04f + .03f * b);
+    _actor(&a, n);
+    _desk(&a, n, 0, MOUSE_X, MOUSE_Y);
+    _r(x + 6, y - 4, 10, 4, INK);
+    _r(x, y, 22, 36, INK);
+    _r(x + 3, y + 3, 16, 30, BG);
+    if (!empty && n % 10 < 7) {
+        _r(x + 5, y + 25, 12, 6, RED);
+    }
+    for (int i = 0; i < 12 && empty; i++) {         // a cross
+        _r(x + 5 + i, y + 12 + i, 2, 2, RED);
+        _r(x + 16 - i, y + 12 + i, 2, 2, RED);
+    }
+}
+
 static void _digits(const char *s, int y)           // each on a card
 {
     int len = strlen(s), k = len > 6 ? 2 : 3, w = k * 11, x = 115 - len * w / 2;
@@ -2144,6 +2171,8 @@ static void _parade(float fn)               // all in step, except one
     }
 }
 
+#include "mac_sea.inc"
+
 // ---- interface ----
 
 static const char *const s_names[] = {
@@ -2208,6 +2237,9 @@ void mac_draw(int id, float fn, const mac_in_t *in, uint8_t *cells)
         bare.caption = NULL;
         _status((int)fn, FACE_IDLE, &bare);
         _center(scene_text[id - MAC_FIRST], CAPTION_Y, CELL_DIM);
+    } else if (id == MAC_CHARGE) {
+        s_dx = s_dy = 0;                    // everything in it moves anyway
+        _charge(fn, in);
     } else {
         _status((int)fn, id, in);
         switch (id) {
@@ -2221,6 +2253,8 @@ void mac_draw(int id, float fn, const mac_in_t *in, uint8_t *cells)
             case MAC_SETUP:     _setup(fn, in); return;
             case MAC_ACTIVE:    _active(fn, in); return;
             case MAC_JOIN:      _join(fn); caption = "收到，正在连接 Wi-Fi"; break;
+            case MAC_LOW:       _battery(fn, false); caption = "电量低，请充电"; color = RED; break;
+            case MAC_EMPTY:     _battery(fn, true); caption = "没电了，充电后再见"; color = RED; break;
             case MAC_TYPE:
             case MAC_MOUSE:     _touch_act(id, fn); caption = id == MAC_TYPE ? "哒哒哒哒" : "别抓它，它怕痒"; break;
             case FACE_IDLE:     _idle(fn, in); caption = "按一下按键，开始聊天"; break;

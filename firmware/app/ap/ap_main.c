@@ -36,8 +36,6 @@
 #define LOGD(format, ...) BK_LOGD(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
 #define LOGW(format, ...) BK_LOGW(TAG, "[%s][%d] " format, __func__, __LINE__, ##__VA_ARGS__)
 
-#define PWR_HOLD_TIME_MS (3000)
-
 extern void user_app_main(void);
 extern void rtos_set_user_app_entry(beken_thread_function_t entry);
 extern int bk_cli_init(void);
@@ -59,40 +57,6 @@ static void bk_enter_deepsleep(void)
     rtos_delay_milliseconds(100);
     bk_pm_ap_sleep_mode_set(PM_MODE_FORCE_DEEP_SLEEP);
     rtos_delay_milliseconds(10);
-}
-
-static void bk_wait_power_on(void)
-{
-    uint32_t press_time = 0;
-    int power_gpio = -1;
-
-    power_gpio = key_app_get_power_gpio();
-    if (power_gpio < 0) {
-        LOGE("get power gpio failed\r\n");
-        return;
-    }
-    LOGI("power gpio: %d\r\n", power_gpio);
-
-    GLOBAL_INT_DECLARATION();
-    GLOBAL_INT_DISABLE();
-    do {
-        if (bk_gpio_get_input(power_gpio) == 0) {
-            extern void delay_ms(uint32 num);
-            delay_ms(500);
-            press_time += 500;
-
-            if (bk_gpio_get_input(power_gpio) != 0) {
-                break;
-            }
-        } else {
-            break;
-        }
-    } while (press_time < PWR_HOLD_TIME_MS);
-    GLOBAL_INT_RESTORE();
-
-    if (press_time < PWR_HOLD_TIME_MS) {
-        bk_enter_deepsleep();
-    }
 }
 
 void system_event_cb(system_event_e event, void *data)
@@ -201,7 +165,7 @@ int main(void)
         motor_open(PWM_MOTOR_CH_3);
 #endif
 
-        bk_wait_power_on();
+        LOGI("woken up by key or charger\r\n");
 
 #if CONFIG_MOTOR
         motor_close(PWM_MOTOR_CH_3);

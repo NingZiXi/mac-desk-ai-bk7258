@@ -30,6 +30,8 @@ typedef enum {
  */
 #define SPEAKER_PA_GPIO         GPIO_41
 #define KEY1_GPIO               GPIO_43
+#define CHG_STAT_GPIO           GPIO_24         // low while it charges
+#define CHG_DONE_GPIO           GPIO_21         // low when the battery is full
 #define TOUCH_KEY_GPIO          GPIO_23
 #define LCD_PWR_EN_GPIO         GPIO_16
 
@@ -66,7 +68,8 @@ typedef enum {
 /*
  * KEY1 (front button):   short = talk / interrupt, long = forget Wi-Fi and re-provision.
  * TOUCH (top copper pad): short = talk / interrupt, long (3 s) = next skin of the screen.
- * Power is a hardware slide switch, so no key maps to APP_EVENT_SHUTDOWN.
+ * Power is a hardware slide switch, so no key maps to APP_EVENT_SHUTDOWN. With an empty battery the device
+ * switches itself off (sense/battery.c); KEY1 or the charger start it again.
  */
 #define TOUCH_KEY_ENABLE        0       // off: the pad presses itself (hardware, not solved yet)
 #if TOUCH_KEY_ENABLE

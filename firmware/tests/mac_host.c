@@ -23,6 +23,29 @@ int main(int c, char **v)
         mac_in_t in = {.hour = text ? 14 : -1, .min = 32, .battery = text ? 3 : -1, .burst = -1, .level = getenv("MAC_LEVEL") ? level : NULL,
                        .speech = "今天晴，最高十二度，早晚有点凉，出门记得加件外套。", .speech_len = text ? n : 0,
                        .hot_spot = "MacDesk-B512", .code = "482913", .caption = getenv("MAC_CAPTION")};
+        // MAC_SEA="percent full leave quiet tilt push loud hour tap tap_x tap_y": the charging sea, played up to step n
+        mac_sea_t sea = {.percent = 85, .leave = -1};
+        float tap = -1, tx = 0, ty = 0;
+        int full = 0, hour = in.hour;
+        if (getenv("MAC_SEA")) {
+            sscanf(getenv("MAC_SEA"), "%d %d %f %f %f %f %f %d %f %f %f", &sea.percent, &full, &sea.leave, &sea.quiet, &sea.tilt, &sea.push,
+                   &sea.loud, &hour, &tap, &tx, &ty);
+        }
+        if (mac_by_name(name) == MAC_CHARGE) {
+            float leave = sea.leave;
+            in.sea = &sea;
+            in.hour = hour;
+            for (float k = 0; k < n; k += .25f) {
+                float left = n - k, age = tap < 0 ? -1 : (tap - left) / 4;      // the tap was that many steps ago
+                in.burst = age >= 0 && age < 1 ? age : -1;
+                in.bx = tx;
+                in.by = ty;
+                sea.full = full && (full > 1 || left < 30);
+                sea.leave = leave < 0 ? -1 : left < leave * 36 ? leave - left / 36 : -1;
+                mac_draw(MAC_CHARGE, k, &in, cells);
+            }
+            sea.leave = leave;
+        }
         mac_draw(mac_by_name(name), n, &in, cells);
         fwrite(cells, 1, sizeof(cells), f);
     }

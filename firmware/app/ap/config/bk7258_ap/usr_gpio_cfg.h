@@ -21,7 +21,7 @@ extern "C" {
 
 /*
  * mac-desk-ai-bk7258 main board. P16 (LCD_PWR_EN) is set in boards.c, P25/P28 are ADC inputs,
- * P10/P11 (UART0) are set by the CP core, P20/P21 stay SWD (P21 is also CHG_DONE_N; configure it when charging status is read). Other pins keep their reset state.
+ * P10/P11 (UART0) are set by the CP core, P20 stays SWD, P21 (SWD, CHG_DONE_N) is set in battery.c. Other pins keep their reset state.
  */
 #define GPIO_DEFAULT_DEV_CONFIG  \
 {\
