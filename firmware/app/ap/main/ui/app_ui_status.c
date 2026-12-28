@@ -23,6 +23,7 @@
 #include "imu_qmi8658.h"
 #include "battery.h"
 #include "countdown.h"
+#include "muyu.h"
 #include "speech.h"
 #include "mac_draw.h"
 #include "lcd_qspi_co5300.h"
@@ -459,8 +460,14 @@ static void _tick(lv_timer_t *t)
     if (ring && f != FACE_NONE && !page) {
         f = FACE_SHOCK;
     }
+    bool game = muyu_is_open() && !page && !ring && (v.mood == MOOD_IDLE || st == SYSTEM_STATUS_NET_DISCONNECT ||
+                st == SYSTEM_STATUS_NET_CONNECTING || st == SYSTEM_STATUS_NET_CONNECTED);
+    if (game) {                         // comes back after a dialog
+        f = MAC_MUYU;
+        s_idle_since = now;
+    }
     const char *why = NULL;
-    int up = _update_page(v.mood == MOOD_IDLE && !page && !ring && now > GREET_MS, now, &why);
+    int up = _update_page(v.mood == MOOD_IDLE && !page && !ring && !game && now > GREET_MS, now, &why);
     if (up != FACE_NONE) {
         f = up;
         page = true;
@@ -476,6 +483,7 @@ static void _tick(lv_timer_t *t)
     }
     app_ui_face_text(page ? (f == MAC_SETUP ? s_setup_why : f == MAC_UPFAIL ? why : NULL) : ring ? count : f == FACE_SLEEP ? NULL : _caption(st, count), speech_text(), speech_shown(now));
     app_ui_face_sea(&s_sea);
+    muyu_visible(f == MAC_MUYU);
     app_ui_face_base(f);
     last_f = f;
     _dim(f, now);

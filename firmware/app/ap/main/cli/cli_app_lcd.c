@@ -9,6 +9,13 @@
 //   ap_cmd lcd hour <h>          pretend it is that hour, until the time is fetched again
 //   ap_cmd lcd sense             battery and acceleration
 //   ap_cmd lcd bat [mV]          as if on battery, 1 = as if full on USB, 0 = real again; without: the last discharge
+//   ap_cmd lcd mic [s]           loudness of the microphone, once a second
+//   ap_cmd lcd micdump           record 3 s, for scripts/mic_dump.py
+//   ap_cmd lcd wifips 0|1        Wi-Fi power saving
+//   ap_cmd lcd pad [s]           log the touch key on the top ; pad on|off: believe it on USB too
+//   ap_cmd lcd muyu on|off|hit|clear    the wooden fish; clear: no merits
+//   ap_cmd lcd ask <text>                 while it listens: as if the user had said this
+//   ap_cmd lcd click [ms]                 presses the front button (pulls its line down), with ms: twice, ms between
 //   ap_cmd lcd cells             print the frame buffer on the grid of the face skin
 //   ap_cmd lcd dump              print the frame buffer, for scripts/fb_dump.py
 //   ap_cmd lcd skin face|mac|text        kept over power-off
@@ -30,7 +37,11 @@
 #include "mac_draw.h"
 #include "imu_qmi8658.h"
 #include "mic_level.h"
+#include "muyu.h"
+#include "touch_key.h"
+#include "protocol.h"
 #include <modules/wifi.h>
+#include <driver/gpio.h>
 #if CONFIG_PROTOCOL_IOT_MCP
 #include "mcp_server.h"
 #include <stdlib.h>
@@ -48,9 +59,52 @@
 #define LOGI(...) BK_LOGI(TAG, ##__VA_ARGS__)
 #define LOGE(...) BK_LOGE(TAG, ##__VA_ARGS__)
 
-#define LCD_OPS "face|emo|say|talk|touch|shake|hour|sense|bat|press|cells|dump|skin"
+#define LCD_OPS "face|emo|say|talk|touch|shake|hour|sense|bat|press|cells|dump|skin|mic|micdump|wifips|pad|muyu|ask|click"
 
 #if CONFIG_LCD
+// Watches the output of the touch key (TTP223) without using it: every change with its time, a sum every 10 s.
+// All sums are printed again at the end: USB (the serial port) can be unplugged in between.
+#define PAD_SUMS    60
+static volatile int s_pad_s;
+static void _pad_task(void *arg)
+{
+    uint32_t t0 = rtos_get_time(), rise = t0, sum = t0, n = 0, high = 0;
+    int last = bk_gpio_get_input(TOUCH_KEY_GPIO), sums = 0;
+    static struct { uint16_t n, high; bool usb; } log[PAD_SUMS];
+
+    LOGI("PAD start, level %d\n", last);
+    while (rtos_get_time() - t0 < s_pad_s * 1000u) {
+        int v = bk_gpio_get_input(TOUCH_KEY_GPIO);
+        uint32_t now = rtos_get_time();
+        if (v && !last) {
+            rise = now;
+            n++;
+            LOGI("PAD on  at %d ms\n", now - t0);
+        } else if (!v && last) {
+            LOGI("PAD off at %d ms, %d ms long\n", now - t0, now - rise);
+        }
+        last = v;
+        high += v;
+        if (now - sum >= 10000) {
+            LOGI("PAD %d s: %d presses, high %d of 1000\n", (now - t0) / 1000, n, high * 5 * 1000 / (now - sum));
+            if (sums < PAD_SUMS) {
+                log[sums].n = n;
+                log[sums].high = high * 5 * 1000 / (now - sum);
+                log[sums++].usb = battery_get().usb;
+            }
+            sum = now;
+            n = high = 0;
+        }
+        rtos_delay_milliseconds(5);
+    }
+    for (int i = 0; i < sums; i++) {
+        LOGI("PADSUM %d s: usb %d, %d presses, high %d of 1000\n", i * 10 + 10, log[i].usb, log[i].n, log[i].high);
+    }
+    LOGI("PAD end, level %d\n", last);
+    s_pad_s = 0;
+    rtos_delete_thread(NULL);
+}
+
 // The frame buffer on the grid of the face skin, one digit per cell (scripts/face_check.py)
 static void _lcd_cells(void)
 {
@@ -149,6 +203,32 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
         LOGI("WIFIPS %d ret %d\n", on, r);
         goto out;
     }
+    if (os_strcmp(op, "muyu") == 0) {
+        const char *how = argc > 2 ? argv[2] : "on";
+        if (os_strcmp(how, "off") == 0) {
+            muyu_close();
+        } else if (os_strcmp(how, "hit") == 0) {
+            muyu_strike(false);
+        } else if (os_strcmp(how, "clear") == 0) {
+            muyu_clear();
+        } else {
+            muyu_open();
+        }
+        LOGI("MUYU %d merits\n", muyu_total());
+        goto out;
+    }
+    if (os_strcmp(op, "pad") == 0 && argc > 2 && argv[2][0] == 'o') {
+        touch_key_test(os_strcmp(argv[2], "on") == 0);
+        goto out;
+    }
+    if (os_strcmp(op, "pad") == 0) {        // pad [seconds]: what the touch key on the top does
+        int run = s_pad_s;
+        s_pad_s = argc > 2 ? os_strtoul(argv[2], NULL, 10) : 30;
+        if (!run) {
+            rtos_create_thread(NULL, 4, "pad", _pad_task, 2048, NULL);
+        }
+        goto out;
+    }
     if (os_strcmp(op, "mic") == 0) {        // mic [seconds]: loudness of the microphone, once a second
         mic_log_s = argc > 2 ? os_strtoul(argv[2], NULL, 10) : 10;
         goto out;
@@ -170,6 +250,26 @@ static void cli_lcd_cmd(char *pcWriteBuffer, int xWriteBufferLen, int argc, char
     if (os_strcmp(op, "press") == 0) {      // like the button: talk, or yes to an update
         if (!update_key()) {
             system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_DIALOG_START);
+        }
+        goto out;
+    }
+    if (os_strcmp(op, "ask") == 0 && argc > 2) {
+        protocol_instance()->sendWakeJson((uint8_t *)argv[2]);
+        goto out;
+    }
+    if (os_strcmp(op, "click") == 0) {
+        for (int i = 0; i < (argc > 2 ? 2 : 1); i++) {
+            if (i) {
+                rtos_delay_milliseconds(os_strtoul(argv[2], NULL, 10));
+            }
+            bk_gpio_enable_output(KEY1_GPIO);
+            bk_gpio_set_output_low(KEY1_GPIO);
+            bk_gpio_enable_input(KEY1_GPIO);        // both, so that it reads what it drives
+            rtos_delay_milliseconds(100);
+            bk_gpio_disable_output(KEY1_GPIO);
+            bk_gpio_enable_input(KEY1_GPIO);
+            bk_gpio_enable_pull(KEY1_GPIO);
+            bk_gpio_pull_up(KEY1_GPIO);
         }
         goto out;
     }

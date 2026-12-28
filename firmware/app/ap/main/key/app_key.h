@@ -15,5 +15,6 @@ typedef void (*app_key_handler_t)(app_event_t event);
 
 void key_app_register_wakeup_source(void);
 void key_app_init(void);
+void app_key_event(app_event_t event);        // as if a key with this event was pressed
 
 #endif

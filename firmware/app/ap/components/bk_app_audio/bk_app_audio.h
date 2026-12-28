@@ -149,6 +149,15 @@ bk_err_t bk_app_audio_pa_control(bool enable);
 bk_err_t bk_app_audio_play_prompt_tone(player_uri_type_t uri_type, char *data, uint32_t len);
 
 /**
+ * @brief Play a short sound at once, without the player: starts within about 40 ms and replaces the one before
+ *
+ * @param pcm    16 kHz, one channel
+ * @param count  Samples, at most APP_AUDIO_PCM_MAX; whole frames of 20 ms (320)
+ */
+#define APP_AUDIO_PCM_MAX   (320 * 25)
+bk_err_t bk_app_audio_play_pcm(const int16_t *pcm, int count);
+
+/**
  * @brief Get speaker element handle
  *
  * @return Speaker element handle

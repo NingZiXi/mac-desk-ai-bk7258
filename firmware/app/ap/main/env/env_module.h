@@ -11,6 +11,7 @@
 #define SYS_DATA_SPK_INFO              "spk_info"
 #define SYS_DATA_SKIN                  "ui_skin"
 #define SYS_DATA_BRIGHTNESS            "ui_bright"
+#define SYS_DATA_MERIT                 "merit"
 
 typedef struct{
     super_module_t super;
@@ -24,6 +25,8 @@ typedef struct{
     int (*setSkin)(int*);
     int (*getBrightness)(int*);     // percent
     int (*setBrightness)(int*);
+    int (*getMerit)(int*);          // strikes of the wooden fish
+    int (*setMerit)(int*);
 }env_module_t;
 
 env_module_t* env_module_instance(void);

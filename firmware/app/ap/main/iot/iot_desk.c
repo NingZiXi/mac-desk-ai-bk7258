@@ -7,6 +7,8 @@
 #include "app_ui.h"
 #include "battery.h"
 #include "countdown.h"
+#include "muyu.h"
+#include "system_manager.h"
 #include "common.h"
 #include "update.h"
 #include <stdio.h>
@@ -68,6 +70,7 @@ static void _status(mcp_cf_t *msg)
     cJSON_AddNumberToObject(root, "volume", dialog_module_instance()->m_spk_volume);
     cJSON_AddNumberToObject(root, "brightness", app_ui_get_brightness());
     cJSON_AddStringToObject(root, "skin", _skin_name());
+    cJSON_AddNumberToObject(root, "merits", muyu_total());
     countdown_get(&c);
     if (c.state == COUNTDOWN_OFF) {
         cJSON_AddStringToObject(root, "timer", "none");
@@ -164,6 +167,22 @@ static void _timer_stop(mcp_cf_t *msg)
     _reply(msg, true, countdown_stop() ? "stopped" : "no timer was running");
 }
 
+static void _muyu_start(mcp_cf_t *msg)
+{
+    char text[128];
+
+    muyu_open();
+    system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_LAST_SENTENCE);      // or it listens on and hides the game
+    snprintf(text, sizeof(text), "It opens as soon as you have finished speaking. Merits so far: %d. Say one short sentence, no question.", muyu_total());
+    _reply(msg, true, text);
+}
+
+static void _muyu_stop(mcp_cf_t *msg)
+{
+    muyu_close();
+    _reply(msg, true, "true");
+}
+
 static void _install(mcp_cf_t *msg)
 {
     const char *why = update_install();
@@ -206,7 +225,7 @@ int iot_desk_tool_init(void)
     property_list_t *t;
 
     _tool("self.get_device_status",
-          "Current state of this device: battery, USB power, volume, screen brightness, skin, firmware version, a "
+          "Current state of this device: battery, USB power, volume, screen brightness, skin, merits of the wooden fish (功德), firmware version, a "
           "newer firmware if there is one, and the running timer with the seconds left. Use it to answer questions about them, and before relative changes "
           "such as 'a bit brighter'.", _status);
 
@@ -238,6 +257,11 @@ int iot_desk_tool_init(void)
     _arg_int(t, "work_minutes", 1, 180, 25);
     _arg_int(t, "break_minutes", 1, 60, 5);
     _arg_int(t, "rounds", 1, 12, 4);
+
+    _tool("self.game.wooden_fish",
+          "Open the wooden fish game (敲木鱼, 电子木鱼, 积功德): the user strikes the top of the device or the screen, "
+          "every strike is one merit (功德).", _muyu_start);
+    _tool("self.game.wooden_fish_stop", "Close the wooden fish game (不敲木鱼了).", _muyu_stop);
 
     _tool("self.firmware.update", "Install the newer firmware (系统升级). Only when the user asks for it.", _install);
     _tool("self.timer.stop", "Cancel the countdown or pomodoro, or silence its chime.", _timer_stop);

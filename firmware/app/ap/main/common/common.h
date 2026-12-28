@@ -11,6 +11,7 @@ typedef enum {
     APP_EVENT_DIALOG,
     APP_EVENT_FACTORY_RESET,
     APP_EVENT_SKIN,
+    APP_EVENT_MUYU,
     APP_EVENT_MAX,
 } app_event_t;
 
@@ -66,33 +67,20 @@ typedef enum {
  * @note see `app_key_config_t`
  */
 /*
- * KEY1 (front button):   short = talk / interrupt, long = forget Wi-Fi and re-provision.
- * TOUCH (top copper pad): short = talk / interrupt, long (3 s) = next skin of the screen.
+ * KEY1 (front button):   short = talk / interrupt, twice = the wooden fish (a game), long = forget Wi-Fi and re-provision.
+ * TOUCH (top copper pad), key/touch_key.c: short = talk / interrupt, long (3 s) = next skin of the screen.
  * Power is a hardware slide switch, so no key maps to APP_EVENT_SHUTDOWN. With an empty battery the device
  * switches itself off (sense/battery.c); KEY1 or the charger start it again.
  */
-#define TOUCH_KEY_ENABLE        0       // off: the pad presses itself (hardware, not solved yet)
-#if TOUCH_KEY_ENABLE
-#define TOUCH_KEY_ENTRY                             \
-    {                                               \
-        .gpio_id = TOUCH_KEY_GPIO,                  \
-        .active_level = HIGH_LEVEL_TRIGGER,         \
-        .short_event = APP_EVENT_DIALOG,            \
-        .long_event = APP_EVENT_SKIN,               \
-    },
-#else
-#define TOUCH_KEY_ENTRY
-#endif
-
 #define APP_KEY_CONFIG_TABLE                        \
 {                                                   \
     {                                               \
         .gpio_id = KEY1_GPIO,                       \
         .active_level = LOW_LEVEL_TRIGGER,          \
         .short_event = APP_EVENT_DIALOG,            \
+        .double_event = APP_EVENT_MUYU,             \
         .long_event = APP_EVENT_FACTORY_RESET,      \
     },                                              \
-    TOUCH_KEY_ENTRY                                 \
 }
 
 #define USER_AGENT_NAME         "mac-desk-ai"

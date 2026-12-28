@@ -166,6 +166,16 @@ static int _env_set_brightness(int* val)
     return _env_set_int(SYS_DATA_BRIGHTNESS, val);
 }
 
+static int _env_get_merit(int* val)
+{
+    return _env_get_int(SYS_DATA_MERIT, val);
+}
+
+static int _env_set_merit(int* val)
+{
+    return _env_set_int(SYS_DATA_MERIT, val);
+}
+
 static int _env_module_init(void)
 {
     easyflash_init(); 
@@ -192,6 +202,8 @@ static env_module_t g_env_module =
     .setSkin = _env_set_skin,
     .getBrightness = _env_get_brightness,
     .setBrightness = _env_set_brightness,
+    .getMerit = _env_get_merit,
+    .setMerit = _env_set_merit,
 };
 
 env_module_t* env_module_instance(void)

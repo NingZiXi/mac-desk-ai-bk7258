@@ -24,6 +24,7 @@
 
 #if CONFIG_PLAYER_SERVICE
 #include "audio_prompt_tone.h"
+#include <components/bk_audio/audio_pipeline/rb_port.h>
 #endif
 
 #if CONFIG_AUDIO_PLAYER
@@ -561,12 +562,16 @@ error:
     return BK_FAIL;
 }
 
+static void _pcm_port_deinit(void);
+
 bk_err_t bk_app_audio_deinit(void)
 {
     if (!g_voice_ctx.inited) {
         LOGW("app voice service not initialized\n");
         return BK_OK;
     }
+
+    _pcm_port_deinit();
 
 #if CONFIG_PLAYER_SERVICE
     if (g_voice_ctx.prompt_tone_handle) {
@@ -759,6 +764,50 @@ bk_err_t bk_app_audio_play_prompt_tone(player_uri_type_t uri_type, char *data, u
     LOGE("CONFIG_PLAYER_SERVICE is not set\r\n");
     return BK_FAIL;
 #endif
+}
+
+// mac-desk-ai: short sounds go straight to the speaker, on a port of their own (Bluetooth music would use it)
+static audio_port_handle_t s_pcm_port;
+
+static void _pcm_port_deinit(void)
+{
+    if (s_pcm_port) {
+        audio_port_info_t none = {.port_id = AUDIO_SPK_PORT_A2DP, .priority = AUDIO_SPK_PORT_PRIORITY_A2DP};
+        onboard_speaker_stream_set_input_port_info(bk_voice_get_spk_element(g_voice_ctx.voice_handle), &none);
+        audio_port_deinit(s_pcm_port);
+        s_pcm_port = NULL;
+    }
+}
+
+bk_err_t bk_app_audio_play_pcm(const int16_t *pcm, int count)
+{
+    if (!g_voice_ctx.inited || !g_voice_ctx.voice_handle || count > APP_AUDIO_PCM_MAX) {
+        return BK_FAIL;
+    }
+    audio_element_handle_t spk = bk_voice_get_spk_element(g_voice_ctx.voice_handle);
+    audio_port_info_t info = DEFAULT_AUDIO_PORT_INFO();
+    uint8_t dig = 0, ana = 0;
+
+    if (!s_pcm_port) {
+        ringbuf_port_cfg_t cfg = {.ringbuf_size = APP_AUDIO_PCM_MAX * sizeof(int16_t)};
+        s_pcm_port = ringbuf_port_init(&cfg);
+        if (!s_pcm_port) {
+            return BK_FAIL;
+        }
+    }
+    onboard_speaker_stream_get_digital_gain(spk, &dig);       // the volume may have changed
+    onboard_speaker_stream_get_analog_gain(spk, &ana);
+    info.dig_gain = dig;
+    info.ana_gain = ana;
+    info.sample_rate = 16000;
+    info.port_id = AUDIO_SPK_PORT_A2DP;
+    info.priority = AUDIO_SPK_PORT_PRIORITY_A2DP;
+    info.port = s_pcm_port;
+    if (onboard_speaker_stream_set_input_port_info(spk, &info) != BK_OK) {
+        return BK_FAIL;
+    }
+    audio_port_reset(s_pcm_port);
+    return audio_port_write(s_pcm_port, (char *)pcm, count * sizeof(int16_t), 0) > 0 ? BK_OK : BK_FAIL;
 }
 
 audio_element_handle_t bk_app_audio_get_spk_element(void)

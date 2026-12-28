@@ -15,6 +15,8 @@
 #if CONFIG_LCD
 #include "display_module.h"
 #include "app_ui.h"
+#include "muyu.h"
+#include "touch_key.h"
 #endif
 
 #define TAG "key"
@@ -74,6 +76,17 @@ static void _trigger_key_event(app_event_t app_event)
         case APP_EVENT_SKIN:
             app_ui_next_skin();
             break;
+        case APP_EVENT_MUYU:
+            if (muyu_is_visible()) {
+                muyu_close();
+            } else {
+                int st = system_manager_instance()->m_system_status;
+                muyu_open();
+                if (st >= SYSTEM_STATUS_SERV_CONNECT_START && st <= SYSTEM_STATUS_PLAYING) {
+                    system_manager_instance()->send_msg_by_event(SYSTEM_EVENT_DIALOG_END);     // it is shown after a dialog
+                }
+            }
+            break;
 #endif
         default:
             LOGW("unknown app event: %d\r\n", app_event);
@@ -81,30 +94,52 @@ static void _trigger_key_event(app_event_t app_event)
     }
 }
 
-// The touch pad on the top (TTP223) sometimes presses itself every 0.6 to 3 s for minutes. Nobody taps that
-// often: after CHATTER_NUM events in CHATTER_MS it is ignored until it has been quiet for CHATTER_MS.
-#define CHATTER_NUM     3
-#define CHATTER_MS      10000
-
-static bool _is_chatter(uint32_t gpio_id)
+void app_key_event(app_event_t event)
 {
-    static uint32_t at[CHATTER_NUM];
-    static uint32_t count;
-    static bool chatter;
-    uint32_t now = rtos_get_time();
+    _trigger_key_event(event);
+}
 
-    if (gpio_id != TOUCH_KEY_GPIO) {
-        return false;
+// The button library takes two presses for a double one only when less than 0.1 s is between them, nobody is that
+// quick. So a short press of a key that also has a double one waits for a second press. All of this runs in the timer task.
+#define LOOK_MS         20
+#define DOUBLE_LOOKS    16              // until the second press begins; the library reports the first 0.1 s after its end
+#define REPORT_LOOKS    10              // from the end of the second press until the library reports it
+
+static beken2_timer_t s_double_timer;
+static app_key_config_t *s_first;       // pressed once until now
+static int s_looks;
+
+static void _double_over(void *a, void *b)
+{
+    app_key_config_t *config = s_first;
+
+    if (!config) {
+        return;
     }
-    uint32_t last = count ? at[(count - 1) % CHATTER_NUM] : now - CHATTER_MS;
-    at[count++ % CHATTER_NUM] = now;
-    if (chatter) {
-        chatter = now - last < CHATTER_MS;
-    } else if (count >= CHATTER_NUM && now - at[count % CHATTER_NUM] < CHATTER_MS) {
-        chatter = true;
-        LOGW("touch pad presses itself, ignored until it is quiet\r\n");
+    if (bk_gpio_get_input(config->gpio_id) == (config->active_level == HIGH_LEVEL_TRIGGER)) {
+        s_looks = MAX(s_looks, REPORT_LOOKS);           // the second press has begun, see what it becomes
     }
-    return chatter;
+    if (--s_looks > 0) {
+        rtos_start_oneshot_timer(&s_double_timer);
+        return;
+    }
+    s_first = NULL;
+    _trigger_key_event(config->short_event);
+}
+
+static void _short_press(app_key_config_t *config)
+{
+    if (config->double_event == APP_EVENT_NONE || !rtos_is_oneshot_timer_init(&s_double_timer)) {
+        _trigger_key_event(config->short_event);
+    } else if (s_first == config) {
+        s_first = NULL;
+        rtos_stop_oneshot_timer(&s_double_timer);
+        _trigger_key_event(config->double_event);
+    } else {
+        s_first = config;
+        s_looks = DOUBLE_LOOKS;
+        rtos_start_oneshot_timer(&s_double_timer);
+    }
 }
 
 static void _key_short_press_cb(void *arg)
@@ -122,8 +157,8 @@ static void _key_short_press_cb(void *arg)
     LOGI("GPIO %d short press\r\n", gpio_id);
     
     config = _find_key_config_by_gpio(gpio_id);
-    if (config && !_is_chatter(gpio_id)) {
-        _trigger_key_event(config->short_event);
+    if (config) {
+        _short_press(config);
     }
 }
 
@@ -142,7 +177,8 @@ static void _key_long_press_cb(void *arg)
     LOGI("GPIO %d long press\r\n", gpio_id);
     
     config = _find_key_config_by_gpio(gpio_id);
-    if (config && !_is_chatter(gpio_id)) {
+    if (config) {
+        s_first = NULL;
         _trigger_key_event(config->long_event);
     }
 }
@@ -162,7 +198,8 @@ static void _key_double_press_cb(void *arg)
     LOGI("GPIO %d double press\r\n", gpio_id);
     
     config = _find_key_config_by_gpio(gpio_id);
-    if (config && !_is_chatter(gpio_id)) {
+    if (config) {
+        s_first = NULL;
         _trigger_key_event(config->double_event);
     }
 }
@@ -178,6 +215,10 @@ void key_app_init(void)
     int ret = BK_OK;
 
     key_initialization();
+#if CONFIG_LCD
+    touch_key_init();
+#endif
+    rtos_init_oneshot_timer(&s_double_timer, LOOK_MS, _double_over, NULL, NULL);
     s_down_at_start = bk_gpio_get_input(KEY1_GPIO) == 0;
 
     for (uint32_t i = 0; i < key_config_size; i++) {

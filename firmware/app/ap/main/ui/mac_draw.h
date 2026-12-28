@@ -17,6 +17,7 @@
     X(PIANO, "piano") X(GLOBE, "globe") X(SURF, "surf") X(PARADE, "parade") \
     X(TYPE, "type") X(MOUSE, "mouse")       /* reactions to a touch */ \
     X(CHARGE, "charge")                     /* while it charges, in every skin with pictures */ \
+    X(MUYU, "muyu")                         /* the wooden fish, a game in every skin */ \
     X(SETUP, "setup") X(JOIN, "join") X(ACTIVE, "active")   /* pages for a new device, in every skin */ \
     X(LOW, "low") X(EMPTY, "empty")         /* pages about the battery */ \
     X(OFFER, "offer") X(UPDATE, "update") X(UPDATED, "updated") X(UPFAIL, "upfail")     /* a new firmware */
@@ -43,6 +44,14 @@ typedef struct {                // for MAC_CHARGE
     float loud;                 // 0..1, sounds around it
 } mac_sea_t;
 
+#define MUYU_AGES   8
+typedef struct {                // for MAC_MUYU
+    int total;                  // merits
+    int sitting;                // strikes since it was opened
+    float combo;                // strikes of the last seconds
+    float age[MUYU_AGES];       // steps since the last strikes, the newest first; < 0: none
+} mac_muyu_t;
+
 typedef struct {
     int hour, min;              // hour < 0: not known, not shown
     int battery;                // 0..4 bars, < 0: not known, not shown
@@ -59,6 +68,7 @@ typedef struct {
     float burst;                // 0..1: sparks fly from the place that was tapped, < 0: none
     float bx, by;               // that place, in cells
     const mac_sea_t *sea;       // for MAC_CHARGE
+    const mac_muyu_t *muyu;     // for MAC_MUYU
     const char *version, *notes;    // for MAC_OFFER .. MAC_UPDATED
     int progress;               // for MAC_UPDATE, percent; > 100: about to restart
     int dx, dy;                 // moves the whole picture (against burn-in)

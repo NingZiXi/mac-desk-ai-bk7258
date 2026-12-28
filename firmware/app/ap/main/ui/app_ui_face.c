@@ -19,6 +19,7 @@
 #include "app_ui_face.h"
 #include "mac_draw.h"
 #include "mic_level.h"
+#include "muyu.h"
 #include "lcd_qspi_co5300.h"
 
 #define TAG "face"
@@ -173,7 +174,7 @@ static bool _is_page(int id)                // for a new device: touching it doe
 
 static bool _draws_mac(int id)             // in every skin with pictures
 {
-    return _is_page(id) || id == MAC_CHARGE;
+    return _is_page(id) || id == MAC_CHARGE || id == MAC_MUYU;
 }
 
 static bool _is_scene(int id)
@@ -209,7 +210,7 @@ static void _tap(float x, float y, uint32_t now)
 {
     int n = 0;
 
-    if (_is_page(s_base)) {
+    if (_is_page(s_base) || s_shown == MAC_MUYU) {
         return;
     }
     s_burst = s_mac;
@@ -271,6 +272,9 @@ static void _touch(uint32_t now, face_in_t *in)
             s_stroke = 0;
             s_held = false;
             s_down_t0 = now;
+            if (s_shown == MAC_MUYU) {
+                muyu_strike(false);           // at once, not when the finger leaves
+            }
         } else {
             s_stroke += fabsf(x - s_px) + fabsf(y - s_py);
         }
@@ -279,7 +283,9 @@ static void _touch(uint32_t now, face_in_t *in)
         s_touched_at = now ? now : 1;
         if (!s_held && now - s_down_t0 > HOLD_MS && s_stroke <= TAP_CELLS) {
             s_held = true;
-            if (!_is_page(s_base)) {
+            if (s_base == MAC_MUYU) {
+                muyu_close();
+            } else if (!_is_page(s_base)) {
                 app_ui_next_skin();
             }
         }
@@ -315,7 +321,7 @@ static int _pick(uint32_t now, float *n)
     if (s_test != FACE_NONE) {
         id = s_test;
         t0 = s_test_t0;
-    } else if (_is_page(s_base)) {
+    } else if (_is_page(s_base) || s_base == MAC_MUYU) {
         // nothing goes on top of it
     } else if (s_show != FACE_NONE && (int32_t)(now - s_show_until) < 0) {
         id = s_show;
@@ -383,6 +389,7 @@ static void _stat(uint32_t now)
 static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
 {
     static const int8_t shift[8][2] = {{0, 0}, {2, 1}, {3, 3}, {1, 4}, {-1, 3}, {-3, 1}, {-3, -2}, {-1, -1}};
+    static mac_muyu_t fish;
     const int8_t *d = shift[now / SHIFT_MS % 8];
     uint32_t s = (uint32_t)((bk_aon_rtc_get_us() - s_clock_base) / 1000000 % DAY_S);
     mac_in_t in = {
@@ -398,6 +405,10 @@ static void _draw_mac(int id, float n, const face_in_t *t, uint32_t now)
         .bx = s_px * CELL / MAC_CELL, .by = s_py * CELL / MAC_CELL,
     };
 
+    if (id == MAC_MUYU) {
+        muyu_get(&fish);
+        in.muyu = &fish;
+    }
     if (s_test == FACE_NONE) {
         in.dx = d[0];
         in.dy = d[1];

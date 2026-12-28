@@ -32,6 +32,22 @@ int main(int c, char **v)
             sscanf(getenv("MAC_SEA"), "%d %d %f %f %f %f %f %d %f %f %f", &sea.percent, &full, &sea.leave, &sea.quiet, &sea.tilt, &sea.push,
                    &sea.loud, &hour, &tap, &tx, &ty);
         }
+        // MAC_MUYU="total sitting combo age gap": the last strike was age steps ago, the others gap steps apart
+        mac_muyu_t fish = {.total = 0, .age = {-1, -1, -1, -1, -1, -1, -1, -1}};
+        if (mac_by_name(name) == MAC_MUYU) {
+            float age = -1, gap = 3;
+            if (getenv("MAC_MUYU")) {
+                sscanf(getenv("MAC_MUYU"), "%d %d %f %f %f", &fish.total, &fish.sitting, &fish.combo, &age, &gap);
+            }
+            if (n < 0) {                    // as the time goes on: n = -age
+                age = -n;
+                n = 200 + age;
+            }
+            for (int k = 0; k < MUYU_AGES && k < fish.sitting && age >= 0; k++) {
+                fish.age[k] = age + k * gap;
+            }
+            in.muyu = &fish;
+        }
         if (mac_by_name(name) == MAC_CHARGE) {
             float leave = sea.leave;
             in.sea = &sea;

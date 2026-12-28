@@ -65,7 +65,7 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - `ap/main/cli/cli_app_lcd.c`：测试命令，都在界面运行时用，单独输入 `ap_cmd lcd` 看列表。查屏幕接线的命令（`lcd bars`、`lcdnet`、`lcdctl`、`lcdbb`、`lcdpin`、`lcdgram`）已删，新板子不亮时从 git 取回：`git show 5f6ac77:firmware/app/ap/main/cli/cli_app_lcd.c`
     - 首块板不亮是虚焊：模组 27 脚到 R35 的 SCK，以及 J3 的 5~8 脚一带。取回的 `lcdnet` 里 SCK、SIO0~3 插上屏幕后应到几千，只有一两百就是没接通
     - `ap/main/ui/display_module.c`、`app_ui_status.c`：LVGL 状态页（状态、动态条、用户说的话、回答），每 40 ms 读一次 `system_manager` 的状态。初始化前先把屏断电 500 ms、信号线全拉低：否则重启后屏没断干净电，能收数据但整屏发灰
-    - 两套皮肤，默认大表情。手指按住屏幕不动 3 秒（或按住顶部触摸键 3 秒，目前停用），在大表情和小 Mac 之间切换，断电后记得（easyflash 里的 `ui_skin`）。命令 `ap_cmd lcd skin face|mac|text`，`text` 是旧的文字页
+    - 两套皮肤，默认大表情。手指按住屏幕不动 3 秒（或按住顶部触摸键 3 秒），在大表情和小 Mac 之间切换，断电后记得（easyflash 里的 `ui_skin`）。命令 `ap_cmd lcd skin face|mac|text`，`text` 是旧的文字页
     - 小 Mac 皮肤：`mac_draw.c/.h`，230×230 格，不依赖板子。
         - 机身是一个小图，每帧按姿势（表情、歪头、压扁拉长、长腿、软盘吐舌头、屏幕进水、墨镜）画一次，再旋转缩放贴到画面上
         - 机身倾斜、拉伸时边缘用过渡色（`_stamp`、`mac_rgb`），不然慢慢晃动时各行先后跳格，看着像撕裂；待机和表情按真实时间算姿势，约 30 帧/秒。画面只重写有变化的行（`_blit`）
@@ -90,7 +90,8 @@ wsl -d Ubuntu -u root -- bash firmware/scripts/build.sh
     - 充电画面“充电海”（`ap/main/ui/mac_sea.inc`，两种带图的皮肤共用）：水位就是电量，水面是一维波动模拟，由倾斜、敲桌子、声音、手指和插头滴下的电流推动。何时出现、何时息屏在 `app_ui_status.c` 的 `_charging()`。测试：`ap_cmd lcd bat 3900` 假装拔线，`bat 0` 假装插上，`bat 1` 假装充满，`ap_cmd lcd hour 23` 加一分钟不碰看息屏。电脑上看：`MAC_SEA="85 0 -1 0 0 0 0 14" python tests/mac_sheet.py out/sea.png 1 +charge:90`，参数含义见 `tests/mac_host.c`。倾斜方向反了就改 `imu_qmi8658.c` 的 `TILT_SIGN`。
     - 看电量：运行 `python scripts/battery_view.py`，浏览器打开 http://localhost:8765，烧录时会自动让出串口。
     - 校准电量：充满后拔掉 USB，放着用到自动关机，再插上 USB，发 `ap_cmd lcd bat` 读出每分钟的电压，运行 `python scripts/battery_curve.py out/serial.log` 得到新的表，填进 `battery.c` 的 `_percent()`。记录每 10 分钟存一次，中途断电重启会接着记，并记下重启原因；插过 USB 再拔才重新开始。
-    - 顶部触摸键（TTP223）目前停用，硬件修好后把 `common.h` 的 `TOUCH_KEY_ENABLE` 改成 1。它有时会自己每 0.6～3 秒触发一次，持续几分钟，原因在硬件，待查。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
+    - 电子木鱼（`ap/main/ui/muyu.c`，画面 `mac_muyu.inc`，两种带图的皮肤共用）：双击正面按键打开或关闭（两下间隔约 0.4 秒以内；单击因此晚约 0.3 秒才生效），也可以对小智说“我要敲木鱼”，它说完就结束对话并打开；点屏幕或顶部触摸键敲一下，功德 +1，断电后记得（easyflash 里的 `merit`）；长按屏幕 3 秒退出，3 分钟没人敲自动退出。声音由 `bk_app_audio_play_pcm()` 直接送进喇叭，不经过播放器，约 20 ms 就响。插着电脑 USB 时触摸键被忽略（见下一条）。`ap_cmd lcd muyu on|off|hit|clear`；电脑上看：`MAC_MUYU="1234 20 9 0 5" python tests/mac_sheet.py out/m.png 1 muyu:-1`，参数含义见 `tests/mac_host.c`
+    - 顶部触摸键（TTP223，`ap/main/key/touch_key.c`）：点一下开始对话或打断，按住 3 秒换皮肤，木鱼里敲一下算一下。插着 USB 时要先安静 3 秒才相信它，5 秒内触发 4 次就停用到安静为止，点一下要等 0.5 秒确认；只用电池时没有这些限制。串口调试时用 `ap_cmd lcd pad on|off` 让它在插着电脑时也生效。2026-12-27 查到：接上铝箔后，插着电脑 USB 时没人碰也会乱触发（10%～85% 的时间是高电平），只用电池时 8 分钟里只记到 1 次触发；不接铝箔时不乱触发，和 Wi-Fi 省电无关。电池和手机充电头下不会自己触发；原来的 C44（10 pF）让它不够灵敏、常漏掉轻点，2026-12-27 在板上拆掉后更跟手，**下一版不贴 C44**。TTP223 闲置约 12 秒后进入省电，第一下最多慢约 0.2 秒（手册值）。模组引脚里能用 BK7258 自带触摸检测的只有 P28（已用于 VBUS 检测），下一版可以把铜箔改接到 P29 这类引脚，由固件读数值判断。`ap_cmd lcd pad 600` 记录 10 分钟，期间可以拔掉 USB，插回后发 `lcd pad 1` 就打印每 10 秒的统计。`app_key.c` 里 10 秒内触发 3 次就先不理它，安静 10 秒后恢复；日志是 `touch pad presses itself`
     - 刷屏速度：瓶颈是屏幕接口，不是 PSRAM（从 PSRAM 和 SRAM 发一样快）。QSPI 控制器每发 64 字节会先空跑一段命令阶段，SDK 没配置它，白占约三分之一时间；`lcd_co5300_fast_write()` 把它缩到最短，40 MHz 不变，整帧 34.8 ms 降到 23.9 ms
     - 屏幕同步：TE（P9，60 Hz）下降沿后 2 ms 内才开始送一帧，否则等下一次，这样扫描线不会扫到写了一半的画面。做法是链接时用 `--wrap` 包住 SDK 的 `bk_lcd_qspi_frame_display`（见 `lcd_qspi_co5300.c`），LVGL 界面和动画都生效；收不到 TE 时 40 ms 后照常送。日志里的 `SYNC` 行是统计
     - 查屏：`ap_cmd lcd dump` 加 `scripts/fb_dump.py` 导出内存里的画面；整屏发灰时，用取回的 `lcdgram` 读屏幕状态，`PREG 0f` 应为 c0，是 00 就说明屏自检没过；`scripts/bf.sh` 一次完成编译、烧录、发命令

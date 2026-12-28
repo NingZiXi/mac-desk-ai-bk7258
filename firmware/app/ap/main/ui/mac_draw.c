@@ -2238,6 +2238,7 @@ static void _parade(float fn)               // all in step, except one
 }
 
 #include "mac_sea.inc"
+#include "mac_muyu.inc"
 
 // ---- interface ----
 
@@ -2306,6 +2307,9 @@ void mac_draw(int id, float fn, const mac_in_t *in, uint8_t *cells)
     } else if (id == MAC_CHARGE) {
         s_dx = s_dy = 0;                    // everything in it moves anyway
         _charge(fn, in);
+    } else if (id == MAC_MUYU) {
+        _muyu(fn, in);
+        return;                             // the strike shows itself
     } else {
         _status((int)fn, id, in);
         switch (id) {
