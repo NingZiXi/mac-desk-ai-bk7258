@@ -38,10 +38,8 @@ const glass = new THREE.Mesh(new THREE.PlaneGeometry(39.4, 39.8), new THREE.Mesh
 const panel = new THREE.Mesh(new THREE.PlaneGeometry(35.88, 35.88), new THREE.MeshBasicMaterial({map: tex, toneMapped: false}));
 for (const [m, y] of [[glass, -2.55], [panel, -2.6]]) { m.rotation.x = Math.PI / 2; m.position.set(0, y, SY); lean.add(m); }
 const glow = new THREE.PointLight(INK, 0, 90, 1.6); glow.position.set(0, -14, SY); lean.add(glow);
-// 按键：原件刻着苹果标，这里换成光面键帽 + 像素红心（和小 Mac 界面里的位置一样）
-const cap = new THREE.Mesh(new RoundedBoxGeometry(7, 3, 7, 5, .7), plastic); cap.castShadow = cap.receiveShadow = true; cap.position.set(-13, -4.7, 4.4); leanCap.add(cap);
-const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'], hm = new THREE.MeshStandardMaterial({color: RED, roughness: .5});
-HEART.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') { const b = new THREE.Mesh(new THREE.BoxGeometry(.6, .16, .6), hm); b.position.set((i - 3) * .6, -1.53, (2.5 - j) * .6); cap.add(b); } }));
+// 按键：外壳的原件，按键正面刻着标志。cap 是它的中心点，按下时整体往里走
+const cap = new THREE.Object3D(); cap.position.set(-13, -4.7, 4.4); leanCap.add(cap);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.ShadowMaterial({opacity: 1})); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
 const floorScene = new THREE.Scene();
 
@@ -102,7 +100,8 @@ function paint(clip, f, out, k) { const N = 230 * 230, d = clips[clip], o = clam
 function screen(clip, sec) { if (!clip) { bc.fillStyle = '#000'; bc.fillRect(0, 0, 1840, 1840); glow.intensity = 0; } else glow.intensity = paint(clip, sec * 30, bc, 8) * 2.2; tex.needsUpdate = true; }
 
 await Promise.all(['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "Noto Sans SC"`, '字')));
-await Promise.all([load('base'), load('hood'), load('bezel')]);
+P.button = P.cap; await Promise.all([load('base'), load('hood'), load('bezel'), load('button')]); delete P.button;
+{ const m = P.cap.children.find(o => o.isMesh); m.geometry.computeBoundingBox(); const c = m.geometry.boundingBox; console.log('button', c.min.toArray().map(v => v.toFixed(1)).join(' '), '|', c.max.toArray().map(v => v.toFixed(1)).join(' ')); body.updateMatrixWorld(true); cap.attach(m); }
 const main = await board('pcb1', P.board, h => h.rotation.set(Math.PI, 0, 0)); main.position.set(0, 13, 36);
 const usb = await board('pcb_usb', P.usb, h => h.rotation.set(Math.PI / 2, 0, 0)); usb.position.set(0, 38, 8);
 
@@ -166,7 +165,7 @@ const film = [
   {name: 'end', from: 54.5, to: 60, bg: RED, f(t) {
     const off = t > 4.4, p = go(t, 0, .5, outBack);
     return {clip: t < 3 ? 'big_wink' : off ? (t < 4.95 ? 'boot' : null) : 'big_happy', sec: t < 3 ? t * .95 + .25 : off ? (4.95 - t) * 1.7 : t - 2.4, turn: mix(.95 - Math.PI * 2, -.36, go(t, 0, 1.1, outCubic)), squash: Math.exp(-t * 9) * .1, cam: [0, 60, 262], at: home.at, shift: -.19,
-      back: l => { text(l, 'DESK AI', 84, 300, 44, 5, {t: t - .9, gap: .07, weight: 900}); text(l, '即将开源', 88, 560, 32, 4, {t: t - 1.75, weight: 800, color: BLACK}); },
+      back: l => { text(l, 'DESK AI', 84, 300, 44, 5, {t: t - .9, gap: .07, weight: 900}); text(l, '已经开源', 88, 560, 32, 4, {t: t - 1.75, weight: 800, color: BLACK}); if (t > 2.1) text(l, 'github.com/NingZiXi/mac-desk-ai-bk7258', 92, 756, 38, 1, {weight: 700, color: BLACK}); },
       front: l => { if (t > 2.1) { text(l, '画面为 3D 渲染，屏幕内容由固件的画图代码生成。部分第三方库除外。', 92, 946, 28, 1, {t: 9, weight: 700, color: BLACK}); text(l, '本项目与 Apple 没有关系。', 92, 988, 28, 1, {t: 9, weight: 700, color: BLACK}); } }, wipe: t > 4.9 ? {p: (t - 4.9) / .5, to: BLACK, over: true, inv: true} : null}; }},
 ];
 const DUR = 60; window.DUR = DUR; window.cues = {strikes, montage};
