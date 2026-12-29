@@ -22,6 +22,15 @@ const posters = {
   // 立创开源平台封面 23:16
   'oshwhub/cover': {w: 2300, h: 1600, bg: RED, f: () => ({clip: 'big_happy', sec: 1.6, turn: -.42, cam: [0, 62, 262], at: [0, 36, 0], shift: -.25,
     back: l => { text(l, 'DESK AI', 116, 262, 43, 6, {weight: 900}); text(l, '巴掌大的', 120, 640, 38, 5, {weight: 900, color: BLACK}); text(l, 'AI 复古小电脑', 120, 868, 28, 5, {weight: 900, color: BLACK}); box(l, 120, 1190, 640, 108, BLACK); plain(l, 'BK7258 · 开源项目', 152, 1212, 56, INK, {w: 800}); plain(l, '电路 / 外壳 / 固件源码', 122, 1334, 48, BLACK, {w: 700}); }})},
+  // 立创详情页最上面的横幅：左边名字和一句话，右边机身从色块里探出来
+  'oshwhub/00-banner': {w: 2520, h: 800, bg: '#f4f0e6', f: () => ({clip: 'big_wink', sec: .85, turn: -.34, cam: [0, 58, 226], at: [0, 33, 0], shift: -.25,
+    back: l => { const q = l.x; q.fillStyle = '#e2dccd'; for (let y = 30; y < H; y += 40) for (let x = 30; x < W; x += 40) q.fillRect(x, y, 4, 4);
+      q.fillStyle = RED; q.beginPath(); q.roundRect(1390, 150, 1010, 540, 44); q.fill();
+      [['big_pet', 40, 1478, 330, -.13], ['sea', 90, 2275, 300, .12]].forEach(([c, n, x, y, a]) => { q.save(); q.translate(x, y); q.rotate(a); q.fillStyle = BLACK; q.beginPath(); q.roundRect(-150, -150, 300, 300, 30); q.fill(); paint(c, n, cx, 1); q.imageSmoothingEnabled = true; q.drawImage(cv, -128, -128, 256, 256); q.restore(); });
+      text(l, 'DESK AI', 164, 98, 46, 6, {weight: 900, color: BLACK}); box(l, 172, 446, 110, 12, RED);
+      let x = 170; for (const [t, c] of [['巴掌大的复古小电脑，', BLACK], ['按一下', '#e8503f'], ['就能聊', BLACK]]) { plain(l, t, x, 496, 62, c, {w: 900}); x += q.measureText(t).width; }
+      plain(l, '立创 BK7258 模组 · 2 寸 AMOLED · 3D 打印外壳', 172, 612, 40, '#6d675b', {w: 500}); },
+    front: l => { const q = l.x; q.fillStyle = '#fff'; q.beginPath(); q.rect(0, 0, W, H); q.roundRect(0, 0, W, H, 48); q.fill('evenodd'); }})},
   'oshwhub/01-talk': {w: 1800, h: 1000, bg: BLACK, f: () => ({clip: 'mac_talk', sec: 2.9, turn: .26, ink: RED, cam: [0, 56, 226], at: [0, 36, 0], shift: .2, shadow: 0,
     back: l => { text(l, '按一下', 1010, 180, 40, 5, {weight: 900}); text(l, '就能聊', 1010, 420, 40, 5, {weight: 900, color: RED}); plain(l, '联网接入云端大模型，它听、它想、它说\n说的话逐字显示在屏幕上\n还能让它调音量、换皮肤、定番茄钟', 1016, 700, 34, INK, {w: 500, lh: 1.7}); }})},
   'oshwhub/02-touch': {w: 1800, h: 1000, bg: RED, f: () => ({clip: 'big_pet', sec: 1.2, turn: -.38, cam: [0, 60, 236], at: [0, 38, 0], shift: -.2,
