@@ -1,0 +1,5 @@
+# 中间文件：界面帧、渲染帧、编译出来的预览程序
+.work/
+node_modules/
+# 成片太大，发布时传到 GitHub Release 和各平台附件
+*.mp4

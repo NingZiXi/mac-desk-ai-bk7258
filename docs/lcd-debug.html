@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>屏幕不亮排查向导</title>
+<style>
+  :root { --bg:#f5f4ef; --fg:#1c1c1a; --mute:#6d6c66; --bd:#e3e1d9; --card:#fff;
+          --red:#d93025; --black:#222; --ok:#2e7d32; --bad:#c62828; --warn:#b26a00; --acc:#e08a00; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body { margin:0; font:14px/1.6 "Microsoft YaHei", system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  .app { display:grid; grid-template-rows:auto 1fr; height:100vh; }
+  header { padding:12px 16px 10px; border-bottom:1px solid var(--bd); background:var(--card); }
+  header h1 { font-size:16px; margin:0 0 8px; }
+  .steps { display:flex; gap:4px; flex-wrap:wrap; }
+  .steps button { border:1px solid var(--bd); background:#fff; color:var(--mute); border-radius:14px; padding:2px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  .steps button.cur { border-color:var(--acc); color:#fff; background:var(--acc); }
+  .steps button.ok { border-color:var(--ok); color:var(--ok); }
+  .steps button.bad { border-color:var(--bad); color:var(--bad); }
+  .main { display:grid; grid-template-columns: minmax(300px, 46%) 1fr; min-height:0; }
+  .boardpane { position:relative; background:#163a20; min-height:0; }
+  .boardpane svg { width:100%; height:100%; display:block; }
+  .boardtools { position:absolute; left:8px; top:8px; display:flex; gap:6px; }
+  .boardtools button { background:rgba(255,255,255,.92); border:0; border-radius:4px; padding:3px 8px; font:inherit; font-size:12px; cursor:pointer; }
+  .orient { position:absolute; left:8px; bottom:8px; color:#e8e8e0; font-size:11px; background:rgba(0,0,0,.35); padding:2px 6px; border-radius:3px; }
+  .side { overflow:auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; }
+  .kicker { color:var(--mute); font-size:12px; }
+  .card h2 { font-size:18px; margin:2px 0 10px; }
+  .probe { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; margin:10px 0; }
+  .chip { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; color:#fff; font-weight:700; font-size:12px; }
+  .chip.r { background:var(--red); } .chip.k { background:var(--black); } .chip.m { background:#5a6b7d; }
+  .alt { color:var(--mute); font-size:12px; }
+  .expect { background:#f7f6f1; border-radius:6px; padding:8px 10px; margin:10px 0; }
+  .expect b { font-size:15px; }
+  .entry { display:flex; gap:8px; align-items:center; margin:12px 0 6px; flex-wrap:wrap; }
+  .entry input { width:120px; font:inherit; font-size:16px; padding:6px 8px; border:1px solid var(--bd); border-radius:6px; }
+  .entry .unit { color:var(--mute); }
+  .btn { font:inherit; border-radius:6px; padding:7px 14px; cursor:pointer; border:1px solid var(--bd); background:#fff; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .verdict { margin-top:10px; padding:10px 12px; border-radius:6px; display:none; }
+  .verdict.ok { display:block; background:#edf6ee; color:var(--ok); }
+  .verdict.bad { display:block; background:#fbeceb; color:var(--bad); }
+  .verdict ul { margin:6px 0 0; padding-left:18px; color:var(--fg); }
+  .nav { display:flex; justify-content:space-between; margin-top:14px; }
+  .note { font-size:12px; color:var(--mute); margin-top:8px; }
+  table.sum { width:100%; border-collapse:collapse; margin-top:8px; }
+  table.sum td, table.sum th { text-align:left; border-bottom:1px solid var(--bd); padding:5px 6px; font-size:13px; }
+  .tag { font-size:12px; padding:0 6px; border-radius:8px; }
+  .tag.ok { background:#edf6ee; color:var(--ok); } .tag.bad { background:#fbeceb; color:var(--bad); } .tag.na { background:#f0efea; color:var(--mute); }
+  /* board drawing */
+  .board { fill:#1f4d2b; }
+  .edge { stroke:#e8d9a8; stroke-width:3; } .edgelbl { fill:#e8d9a8; font-size:11px; }
+  .body { fill:none; stroke:#f2f2f2; stroke-width:1.2; opacity:.8; }
+  .body.bot { stroke:#9ec5ff; stroke-dasharray:5 4; }
+  .pad { fill:#d9b44a; transition:opacity .3s; } .pad.gnd { fill:#b8963c; } .pad.bot { fill:#7fa7e0; opacity:.5; }
+  .pnum { fill:#2a2a2a; font-size:10px; font-weight:700; text-anchor:middle; pointer-events:none; }
+  .des { fill:#fff; font-size:12px; font-weight:700; text-anchor:middle; } .des.big { font-size:15px; } .des.botlbl { fill:#9ec5ff; }
+  .ctx { fill:none; stroke:#fff; stroke-opacity:.18; } .ctxlbl { fill:#fff; fill-opacity:.35; font-size:10px; text-anchor:middle; }
+  .pin1 { fill:#fff; } .hint { fill:#e8e8e8; font-size:10px; }
+  svg.focus .pad:not(.hot) { opacity:.35; }
+  .mk-ring { fill:none; stroke-width:3; }
+  .mk-ring.r { stroke:var(--red); } .mk-ring.k { stroke:#fff; stroke-dasharray:4 3; } .mk-ring.a { stroke:#ffb74d; stroke-dasharray:3 3; stroke-width:2; }
+  .mk-pulse { fill:none; stroke:var(--red); stroke-width:2; animation:pulse 1.4s ease-out infinite; transform-box:fill-box; transform-origin:center; }
+  @keyframes pulse { from { opacity:.9; transform:scale(1); } to { opacity:0; transform:scale(2.2); } }
+  .mk-tag rect { rx:4; } .mk-tag text { font-size:11px; font-weight:700; fill:#fff; text-anchor:middle; }
+  @media (max-width: 760px) { .main { grid-template-columns:1fr; grid-template-rows: 45vh auto; } }
+  .pad.far { opacity:.45; } .pad.hot { opacity:1 !important; } .lm { fill:#fff; fill-opacity:.8; font-size:30px; text-anchor:middle; font-weight:700; }
+  .ctxlbl { font-size:22px; } .des { font-size:16px; } .hint { font-size:15px; }
+  #see { display:none; } svg.intro #see { display:inline; } svg.intro .des, svg.intro .pnum, svg.intro .hint { display:none; }
+  #see rect { fill:none; stroke:#ff5a4d; stroke-width:9; } #see text { fill:#ff8a7f; font-size:46px; font-weight:700; text-anchor:middle; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>屏幕不亮排查向导 · 发光供电（主板正面，有按键 SW3 的一面朝你）</h1>
+    <div class="steps" id="steps"></div>
+  </header>
+  <div class="main">
+    <div class="boardpane">
+      <svg id="board" viewBox="0 0 1378 1574.8" preserveAspectRatio="xMidYMid meet"><rect x="0" y="0" width="1378" height="1574.8" rx="39" class="board"/><rect x="0" y="0" width="1378" height="1574.8" rx="39" fill="none" class="edge"/>
+<rect x="864.4" y="688.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C11"/>
+<rect x="869.4" y="726.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C11-1"><title>C11.1 BAT_ADC</title></rect>
+<rect x="869.4" y="693.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C11-2"><title>C11.2 GND</title></rect>
+<rect x="911.7" y="534.1" width="96.6" height="45.4" rx="3" class="ctx" id="b-C12"/>
+<rect x="916.7" y="539.1" width="31.5" height="35.4" rx="3.8" class="pad far" id="p-C12-1"><title>C12.1 3V3</title></rect>
+<rect x="971.8" y="539.1" width="31.5" height="35.4" rx="3.8" class="pad gnd far" id="p-C12-2"><title>C12.2 GND</title></rect>
+<text x="960.0" y="560.8" class="ctxlbl">C12</text>
+<rect x="899.4" y="443.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C13"/>
+<rect x="904.4" y="481.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C13-1"><title>C13.1 3V3</title></rect>
+<rect x="904.4" y="448.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C13-2"><title>C13.2 GND</title></rect>
+<rect x="955.4" y="443.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C14"/>
+<rect x="960.4" y="481.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C14-1"><title>C14.1 3V3</title></rect>
+<rect x="960.4" y="448.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C14-2"><title>C14.2 GND</title></rect>
+<rect x="1011.4" y="353.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C15"/>
+<rect x="1016.4" y="391.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C15-1"><title>C15.1 SYS_RST_N</title></rect>
+<rect x="1016.4" y="358.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C15-2"><title>C15.2 GND</title></rect>
+<rect x="758.6" y="1319.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C16"/>
+<rect x="763.6" y="1324.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C16-1"><title>C16.1 3V3</title></rect>
+<rect x="796.7" y="1324.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C16-2"><title>C16.2 GND</title></rect>
+<rect x="343.6" y="1354.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C17"/>
+<rect x="381.7" y="1359.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C17-1"><title>C17.1 KEY1</title></rect>
+<rect x="348.6" y="1359.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C17-2"><title>C17.2 GND</title></rect>
+<rect x="1011.4" y="443.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C19"/>
+<rect x="1016.4" y="481.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C19-1"><title>C19.1 3V3</title></rect>
+<rect x="1016.4" y="448.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C19-2"><title>C19.2 GND</title></rect>
+<rect x="1019.3" y="755.4" width="96.6" height="45.4" rx="3" class="body" id="b-C2"/>
+<rect x="1024.3" y="760.4" width="31.5" height="35.4" rx="3.8" class="pad far" id="p-C2-1"><title>C2.1 VBUS</title></rect>
+<rect x="1079.4" y="760.4" width="31.5" height="35.4" rx="3.8" class="pad gnd far" id="p-C2-2"><title>C2.2 GND</title></rect>
+<text x="998.3" y="784.1" class="des">C2</text>
+<rect x="955.4" y="353.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C20"/>
+<rect x="960.4" y="391.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C20-1"><title>C20.1 3V3</title></rect>
+<rect x="960.4" y="358.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C20-2"><title>C20.2 GND</title></rect>
+<rect x="467.3" y="486.5" width="45.4" height="96.6" rx="3" class="ctx" id="b-C22"/>
+<rect x="472.3" y="546.6" width="35.4" height="31.5" rx="3.8" class="pad far" id="p-C22-1"><title>C22.1 LCD_VBAT</title></rect>
+<rect x="472.3" y="491.5" width="35.4" height="31.5" rx="3.8" class="pad gnd far" id="p-C22-2"><title>C22.2 GND</title></rect>
+
+<rect x="404.4" y="503.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C23"/>
+<rect x="409.4" y="541.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C23-1"><title>C23.1 LCD_VBAT</title></rect>
+<rect x="409.4" y="508.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C23-2"><title>C23.2 GND</title></rect>
+<rect x="273.6" y="1179.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C24"/>
+<rect x="311.7" y="1184.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C24-1"><title>C24.1 AUD_OUT_P</title></rect>
+<rect x="278.6" y="1184.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C24-2"><title>C24.2 $3N179</title></rect>
+<rect x="180.6" y="1179.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C25"/>
+<rect x="218.7" y="1184.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C25-1"><title>C25.1 AUD_OUT_N</title></rect>
+<rect x="185.6" y="1184.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C25-2"><title>C25.2 $3N176</title></rect>
+<rect x="159.4" y="1063.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C26"/>
+<rect x="164.4" y="1068.4" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C26-1"><title>C26.1 PA_BYP</title></rect>
+<rect x="164.4" y="1101.5" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C26-2"><title>C26.2 GND</title></rect>
+<rect x="112.3" y="496.5" width="45.4" height="96.6" rx="3" class="ctx" id="b-C27"/>
+<rect x="117.3" y="556.6" width="35.4" height="31.5" rx="3.8" class="pad far" id="p-C27-1"><title>C27.1 PA_VDD</title></rect>
+<rect x="117.3" y="501.5" width="35.4" height="31.5" rx="3.8" class="pad gnd far" id="p-C27-2"><title>C27.2 GND</title></rect>
+<text x="135.0" y="548.8" class="ctxlbl">C27</text>
+<rect x="44.4" y="513.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C28"/>
+<rect x="49.4" y="551.5" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C28-1"><title>C28.1 PA_VDD</title></rect>
+<rect x="49.4" y="518.4" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C28-2"><title>C28.2 GND</title></rect>
+<rect x="193.6" y="559.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C29"/>
+<rect x="231.7" y="564.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C29-1"><title>C29.1 SPK_P</title></rect>
+<rect x="198.6" y="564.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C29-2"><title>C29.2 GND</title></rect>
+<rect x="1154.5" y="755.4" width="96.6" height="45.4" rx="3" class="body" id="b-C3"/>
+<rect x="1214.6" y="760.4" width="31.5" height="35.4" rx="3.8" class="pad far" id="p-C3-1"><title>C3.1 VBAT</title></rect>
+<rect x="1159.5" y="760.4" width="31.5" height="35.4" rx="3.8" class="pad gnd far" id="p-C3-2"><title>C3.2 GND</title></rect>
+<text x="1272.1" y="784.1" class="des">C3</text>
+<rect x="193.6" y="479.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C30"/>
+<rect x="198.6" y="484.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C30-1"><title>C30.1 SPK_N</title></rect>
+<rect x="231.7" y="484.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C30-2"><title>C30.2 GND</title></rect>
+<rect x="1002.1" y="1497.1" width="62.8" height="31.3" rx="3" class="ctx" id="b-C31"/>
+<rect x="1040.2" y="1502.1" width="19.7" height="21.3" rx="2.4" class="pad" id="p-C31-1"><title>C31.1 $3N206</title></rect>
+<rect x="1007.1" y="1502.1" width="19.7" height="21.3" rx="2.4" class="pad gnd" id="p-C31-2"><title>C31.2 GND</title></rect>
+<rect x="1002.1" y="1434.0" width="62.8" height="31.3" rx="3" class="ctx" id="b-C35"/>
+<rect x="1007.1" y="1439.0" width="19.7" height="21.3" rx="2.4" class="pad" id="p-C35-1"><title>C35.1 $3N210</title></rect>
+<rect x="1040.2" y="1439.0" width="19.7" height="21.3" rx="2.4" class="pad gnd" id="p-C35-2"><title>C35.2 GND</title></rect>
+<rect x="1002.1" y="1371.0" width="62.8" height="31.3" rx="3" class="ctx" id="b-C36"/>
+<rect x="1040.2" y="1376.0" width="19.7" height="21.3" rx="2.4" class="pad" id="p-C36-1"><title>C36.1 $3N210</title></rect>
+<rect x="1007.1" y="1376.0" width="19.7" height="21.3" rx="2.4" class="pad" id="p-C36-2"><title>C36.2 MIC1_P</title></rect>
+<rect x="1002.1" y="1307.9" width="62.8" height="31.3" rx="3" class="ctx" id="b-C37"/>
+<rect x="1007.1" y="1312.9" width="19.7" height="21.3" rx="2.4" class="pad" id="p-C37-1"><title>C37.1 MIC1_N</title></rect>
+<rect x="1040.2" y="1312.9" width="19.7" height="21.3" rx="2.4" class="pad gnd" id="p-C37-2"><title>C37.2 GND</title></rect>
+<rect x="673.6" y="1139.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C40"/>
+<rect x="678.6" y="1144.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C40-1"><title>C40.1 GND</title></rect>
+<rect x="711.7" y="1144.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C40-2"><title>C40.2 PWR_ON</title></rect>
+<rect x="1278.6" y="714.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C41"/>
+<rect x="1283.6" y="719.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C41-1"><title>C41.1 GND</title></rect>
+<rect x="1316.7" y="719.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C41-2"><title>C41.2 3V3</title></rect>
+<rect x="1199.4" y="508.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C42"/>
+<rect x="1204.4" y="546.5" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C42-1"><title>C42.1 GND</title></rect>
+<rect x="1204.4" y="513.4" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C42-2"><title>C42.2 3V3</title></rect>
+<rect x="1218.6" y="453.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C43"/>
+<rect x="1223.6" y="458.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C43-1"><title>C43.1 GND</title></rect>
+<rect x="1256.7" y="458.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C43-2"><title>C43.2 3V3</title></rect>
+<rect x="1319.4" y="453.4" width="31.3" height="62.8" rx="3" class="ctx" id="b-C44"/>
+<rect x="1324.4" y="491.5" width="21.3" height="19.7" rx="2.4" class="pad gnd far" id="p-C44-1"><title>C44.1 GND</title></rect>
+<rect x="1324.4" y="458.4" width="21.3" height="19.7" rx="2.4" class="pad far" id="p-C44-2"><title>C44.2 TOUCH_PAD</title></rect>
+<rect x="513.6" y="724.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C45"/>
+<rect x="551.7" y="729.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C45-1"><title>C45.1 GND</title></rect>
+<rect x="518.6" y="729.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C45-2"><title>C45.2 VDDGPIO</title></rect>
+<rect x="876.4" y="915.6" width="45.4" height="96.6" rx="3" class="ctx" id="b-C5"/>
+<rect x="881.4" y="975.7" width="35.4" height="31.5" rx="3.8" class="pad far" id="p-C5-1"><title>C5.1 VSYS</title></rect>
+<rect x="881.4" y="920.6" width="35.4" height="31.5" rx="3.8" class="pad gnd far" id="p-C5-2"><title>C5.2 GND</title></rect>
+<text x="899.1" y="967.9" class="ctxlbl">C5</text>
+<rect x="918.1" y="1187.2" width="62.8" height="31.3" rx="3" class="ctx" id="b-C6"/>
+<rect x="956.2" y="1192.2" width="19.7" height="21.3" rx="2.4" class="pad far" id="p-C6-1"><title>C6.1 VSYS</title></rect>
+<rect x="923.1" y="1192.2" width="19.7" height="21.3" rx="2.4" class="pad gnd far" id="p-C6-2"><title>C6.2 GND</title></rect>
+<rect x="1097.4" y="1274.5" width="88.7" height="262.0" rx="3" class="ctx" id="b-D3"/>
+<rect x="1102.4" y="1279.5" width="78.7" height="78.7" rx="9.4" class="pad far" id="p-D3-1"><title>D3.1 VSYS</title></rect>
+<rect x="1102.4" y="1452.8" width="78.7" height="78.7" rx="9.4" class="pad far" id="p-D3-2"><title>D3.2 VBUS</title></rect>
+<text x="1141.7" y="1409.5" class="ctxlbl">D3</text>
+<rect x="634.2" y="1210.0" width="141.7" height="39.5" rx="3" class="ctx" id="b-D4"/>
+<rect x="639.2" y="1215.0" width="39.4" height="29.5" rx="3.5" class="pad far" id="p-D4-1"><title>D4.1 CH340_RTS</title></rect>
+<rect x="731.5" y="1215.0" width="39.4" height="29.5" rx="3.5" class="pad far" id="p-D4-2"><title>D4.2 SYS_RST_N</title></rect>
+<text x="705.0" y="1233.8" class="ctxlbl">D4</text>
+<rect x="333.0" y="486.5" width="44.0" height="96.6" rx="3" class="ctx" id="b-FB1"/>
+<rect x="338.0" y="546.6" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB1-1"><title>FB1.1 VSYS</title></rect>
+<rect x="338.0" y="491.5" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB1-2"><title>FB1.2 LCD_VBAT</title></rect>
+
+<rect x="150.0" y="627.0" width="44.0" height="96.6" rx="3" class="ctx" id="b-FB2"/>
+<rect x="155.0" y="632.0" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB2-1"><title>FB2.1 VSYS</title></rect>
+<rect x="155.0" y="687.1" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB2-2"><title>FB2.2 PA_VDD</title></rect>
+<text x="172.0" y="679.3" class="ctxlbl">FB2</text>
+<rect x="225.0" y="627.0" width="44.0" height="96.6" rx="3" class="ctx" id="b-FB3"/>
+<rect x="230.0" y="687.1" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB3-1"><title>FB3.1 $3N183</title></rect>
+<rect x="230.0" y="632.0" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB3-2"><title>FB3.2 SPK_P</title></rect>
+<text x="247.0" y="679.3" class="ctxlbl">FB3</text>
+<rect x="75.0" y="627.0" width="44.0" height="96.6" rx="3" class="ctx" id="b-FB4"/>
+<rect x="80.0" y="687.1" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB4-1"><title>FB4.1 $3N186</title></rect>
+<rect x="80.0" y="632.0" width="34.0" height="31.5" rx="3.8" class="pad far" id="p-FB4-2"><title>FB4.2 SPK_N</title></rect>
+<text x="97.0" y="679.3" class="ctxlbl">FB4</text>
+<rect x="1123.0" y="580.6" width="226.5" height="256.1" rx="3" class="body bot" id="b-J2"/>
+<rect x="1128.0" y="672.2" width="66.9" height="23.6" rx="2.8" class="pad bot" id="p-J2-1"><title>J2.1 VBAT</title></rect>
+<rect x="1128.0" y="721.5" width="66.9" height="23.6" rx="2.8" class="pad bot gnd" id="p-J2-2"><title>J2.2 GND</title></rect>
+<rect x="1230.3" y="780.5" width="114.2" height="51.2" rx="6.1" class="pad bot" id="p-J2-3"><title>J2.3 NET_1</title></rect>
+<rect x="1230.3" y="585.6" width="114.2" height="51.2" rx="6.1" class="pad bot" id="p-J2-4"><title>J2.4 NET_2</title></rect>
+<text x="1236.2" y="712.7" class="ctxlbl">J2</text>
+<rect x="547.2" y="462.7" width="285.6" height="124.2" rx="3" class="ctx" id="b-J3"/>
+<rect x="772.1" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-1"><title>J3.1 LCD_PWR_EN</title></rect>
+<rect x="756.3" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-2"><title>J3.2 LCD_SIO3</title></rect>
+<rect x="740.6" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-3"><title>J3.3 LCD_SIO2</title></rect>
+<rect x="724.8" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-4"><title>J3.4 LCD_SIO1</title></rect>
+<rect x="709.1" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-5"><title>J3.5 LCD_SIO0</title></rect>
+<rect x="693.3" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-6"><title>J3.6 LCD_SCK</title></rect>
+<rect x="677.6" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-7"><title>J3.7 LCD_CS</title></rect>
+<rect x="661.9" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-8"><title>J3.8 LCD_RST</title></rect>
+<rect x="646.1" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-9"><title>J3.9 LCD_TE</title></rect>
+<rect x="630.4" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad gnd far" id="p-J3-10"><title>J3.10 GND</title></rect>
+<rect x="614.6" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-11"><title>J3.11 NET_3</title></rect>
+<rect x="598.9" y="467.7" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-12"><title>J3.12 NET_4</title></rect>
+<rect x="598.9" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-13"><title>J3.13 NET_5</title></rect>
+<rect x="614.6" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-14"><title>J3.14 3V3</title></rect>
+<rect x="630.4" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-15"><title>J3.15 LCD_VBAT</title></rect>
+<rect x="646.1" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad gnd far" id="p-J3-16"><title>J3.16 GND</title></rect>
+<rect x="661.9" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-17"><title>J3.17 TP_INT</title></rect>
+<rect x="677.6" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-18"><title>J3.18 TP_RST</title></rect>
+<rect x="693.3" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-19"><title>J3.19 I2C1_SCL</title></rect>
+<rect x="709.1" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-20"><title>J3.20 I2C1_SDA</title></rect>
+<rect x="724.8" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad gnd far" id="p-J3-21"><title>J3.21 GND</title></rect>
+<rect x="740.6" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-22"><title>J3.22 3V3</title></rect>
+<rect x="756.3" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-23"><title>J3.23 3V3</title></rect>
+<rect x="772.1" y="562.2" width="9.1" height="19.7" rx="1.1" class="pad far" id="p-J3-24"><title>J3.24 NET_6</title></rect>
+<rect x="800.2" y="467.7" width="27.6" height="25.6" rx="3.1" class="pad gnd far" id="p-J3-25"><title>J3.25 GND</title></rect>
+<rect x="800.2" y="556.3" width="27.6" height="25.6" rx="3.1" class="pad gnd far" id="p-J3-26"><title>J3.26 GND</title></rect>
+<rect x="552.2" y="467.7" width="27.6" height="25.6" rx="3.1" class="pad gnd far" id="p-J3-27"><title>J3.27 GND</title></rect>
+<rect x="552.2" y="556.3" width="27.6" height="25.6" rx="3.1" class="pad gnd far" id="p-J3-28"><title>J3.28 GND</title></rect>
+
+<rect x="898.0" y="1358.6" width="75.0" height="109.6" rx="3" class="ctx" id="b-MIC1"/>
+<rect x="903.0" y="1363.6" width="23.6" height="23.6" rx="2.8" class="pad" id="p-MIC1-1"><title>MIC1.1 $3N210</title></rect>
+<rect x="903.0" y="1439.6" width="23.6" height="23.6" rx="2.8" class="pad gnd" id="p-MIC1-2"><title>MIC1.2 GND</title></rect>
+<rect x="944.4" y="1439.6" width="23.6" height="23.6" rx="2.8" class="pad gnd" id="p-MIC1-3"><title>MIC1.3 GND</title></rect>
+<rect x="944.4" y="1363.6" width="23.6" height="23.6" rx="2.8" class="pad" id="p-MIC1-4"><title>MIC1.4 $3N206</title></rect>
+
+<rect x="831.6" y="1048.1" width="139.9" height="108.4" rx="3" class="ctx" id="b-Q2"/>
+<rect x="927.1" y="1127.9" width="39.4" height="23.6" rx="2.8" class="pad far" id="p-Q2-1"><title>Q2.1 VBUS</title></rect>
+<rect x="927.1" y="1053.1" width="39.4" height="23.6" rx="2.8" class="pad far" id="p-Q2-2"><title>Q2.2 VSYS</title></rect>
+<rect x="836.6" y="1090.5" width="39.4" height="23.6" rx="2.8" class="pad far" id="p-Q2-3"><title>Q2.3 VBAT</title></rect>
+<text x="901.5" y="1106.4" class="ctxlbl">Q2</text>
+<rect x="744.4" y="686.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R12"/>
+<rect x="749.4" y="725.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R12-1"><title>R12.1 VBAT</title></rect>
+<rect x="749.4" y="691.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R12-2"><title>R12.2 BAT_ADC</title></rect>
+<rect x="804.4" y="686.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R13"/>
+<rect x="809.4" y="725.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R13-1"><title>R13.1 BAT_ADC</title></rect>
+<rect x="809.4" y="691.6" width="21.3" height="22.3" rx="2.6" class="pad gnd far" id="p-R13-2"><title>R13.2 GND</title></rect>
+<rect x="1264.4" y="831.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R15"/>
+<rect x="1269.4" y="836.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R15-1"><title>R15.1 VBUS_DET</title></rect>
+<rect x="1269.4" y="870.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R15-2"><title>R15.2 VBUS</title></rect>
+<rect x="1324.4" y="831.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R16"/>
+<rect x="1329.4" y="870.7" width="21.3" height="22.3" rx="2.6" class="pad gnd far" id="p-R16-1"><title>R16.1 GND</title></rect>
+<rect x="1329.4" y="836.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R16-2"><title>R16.2 VBUS_DET</title></rect>
+<rect x="460.4" y="1191.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R17"/>
+<rect x="465.4" y="1230.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R17-1"><title>R17.1 UART0_TX</title></rect>
+<rect x="465.4" y="1196.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R17-2"><title>R17.2 DBG_TX</title></rect>
+<rect x="520.4" y="1191.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R18"/>
+<rect x="525.4" y="1230.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R18-1"><title>R18.1 CH340_TXD</title></rect>
+<rect x="525.4" y="1196.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R18-2"><title>R18.2 UART0_RX</title></rect>
+<rect x="580.4" y="1191.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R19"/>
+<rect x="585.4" y="1230.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R19-1"><title>R19.1 3V3</title></rect>
+<rect x="585.4" y="1196.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R19-2"><title>R19.2 UART0_RX</title></rect>
+<rect x="341.8" y="1484.2" width="66.4" height="31.3" rx="3" class="ctx" id="b-R20"/>
+<rect x="380.9" y="1489.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R20-1"><title>R20.1 3V3</title></rect>
+<rect x="346.8" y="1489.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R20-2"><title>R20.2 $2N301</title></rect>
+<rect x="341.8" y="1419.2" width="66.4" height="31.3" rx="3" class="ctx" id="b-R21"/>
+<rect x="346.8" y="1424.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R21-1"><title>R21.1 $2N301</title></rect>
+<rect x="380.9" y="1424.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R21-2"><title>R21.2 KEY1</title></rect>
+<rect x="1098.2" y="1123.6" width="31.3" height="66.3" rx="3" class="body" id="b-R3"/>
+<rect x="1103.2" y="1162.7" width="21.3" height="22.3" rx="2.6" class="pad gnd far" id="p-R3-1"><title>R3.1 GND</title></rect>
+<rect x="1103.2" y="1128.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R3-2"><title>R3.2 $1N204</title></rect>
+<text x="1146.4" y="1161.8" class="des">R3</text>
+<rect x="448.4" y="886.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R31"/>
+<rect x="453.4" y="925.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R31-1"><title>R31.1 QSPI_IO0</title></rect>
+<rect x="453.4" y="891.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R31-2"><title>R31.2 LCD_SIO0</title></rect>
+<rect x="510.4" y="886.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R32"/>
+<rect x="515.4" y="925.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R32-1"><title>R32.1 QSPI_IO1</title></rect>
+<rect x="515.4" y="891.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R32-2"><title>R32.2 LCD_SIO1</title></rect>
+<rect x="572.4" y="886.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R33"/>
+<rect x="577.4" y="925.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R33-1"><title>R33.1 QSPI_IO2</title></rect>
+<rect x="577.4" y="891.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R33-2"><title>R33.2 LCD_SIO2</title></rect>
+<rect x="634.4" y="886.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R34"/>
+<rect x="639.4" y="925.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R34-1"><title>R34.1 QSPI_IO3</title></rect>
+<rect x="639.4" y="891.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R34-2"><title>R34.2 LCD_SIO3</title></rect>
+<rect x="324.4" y="886.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R35"/>
+<rect x="329.4" y="925.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R35-1"><title>R35.1 QSPI_SCK</title></rect>
+<rect x="329.4" y="891.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R35-2"><title>R35.2 LCD_SCK</title></rect>
+<rect x="386.4" y="886.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R36"/>
+<rect x="391.4" y="925.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R36-1"><title>R36.1 QSPI_CS</title></rect>
+<rect x="391.4" y="891.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R36-2"><title>R36.2 LCD_CS</title></rect>
+<rect x="703.8" y="309.2" width="66.3" height="31.3" rx="3" class="ctx" id="b-R37"/>
+<rect x="742.9" y="314.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R37-1"><title>R37.1 3V3</title></rect>
+<rect x="708.8" y="314.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R37-2"><title>R37.2 LCD_CS</title></rect>
+<rect x="609.4" y="316.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R38"/>
+<rect x="614.4" y="321.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R38-1"><title>R38.1 3V3</title></rect>
+<rect x="614.4" y="355.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R38-2"><title>R38.2 LCD_RST</title></rect>
+<rect x="1064.4" y="632.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R39"/>
+<rect x="1069.4" y="671.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R39-1"><title>R39.1 3V3</title></rect>
+<rect x="1069.4" y="637.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R39-2"><title>R39.2 I2C1_SCL</title></rect>
+<rect x="1262.9" y="993.3" width="66.4" height="31.3" rx="3" class="body" id="b-R4"/>
+<rect x="1302.0" y="998.3" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R4-1"><title>R4.1 3V3</title></rect>
+<rect x="1267.9" y="998.3" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R4-2"><title>R4.2 CHG_STAT_N</title></rect>
+<text x="1296.1" y="988.3" class="des">R4</text>
+<rect x="1154.4" y="632.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R40"/>
+<rect x="1159.4" y="671.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R40-1"><title>R40.1 3V3</title></rect>
+<rect x="1159.4" y="637.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R40-2"><title>R40.2 I2C1_SDA</title></rect>
+<rect x="396.4" y="681.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R41"/>
+<rect x="401.4" y="686.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R41-1"><title>R41.1 3V3</title></rect>
+<rect x="401.4" y="720.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R41-2"><title>R41.2 TP_INT</title></rect>
+<rect x="436.8" y="379.2" width="66.4" height="31.3" rx="3" class="ctx" id="b-R42"/>
+<rect x="441.8" y="384.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R42-1"><title>R42.1 LCD_PWR_EN</title></rect>
+<rect x="475.9" y="384.2" width="22.3" height="21.3" rx="2.6" class="pad gnd far" id="p-R42-2"><title>R42.2 GND</title></rect>
+<rect x="541.8" y="611.2" width="66.3" height="31.3" rx="3" class="ctx" id="b-R43"/>
+<rect x="580.9" y="616.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R43-1"><title>R43.1 NET_5</title></rect>
+<rect x="546.8" y="616.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R43-2"><title>R43.2 3V3</title></rect>
+<rect x="279.4" y="1061.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R46"/>
+<rect x="284.4" y="1100.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R46-1"><title>R46.1 $3N179</title></rect>
+<rect x="284.4" y="1066.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R46-2"><title>R46.2 $3N178</title></rect>
+<rect x="219.4" y="1061.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R47"/>
+<rect x="224.4" y="1100.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R47-1"><title>R47.1 $3N176</title></rect>
+<rect x="224.4" y="1066.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R47-2"><title>R47.2 $3N175</title></rect>
+<rect x="61.8" y="1069.2" width="66.4" height="31.3" rx="3" class="ctx" id="b-R48"/>
+<rect x="66.8" y="1074.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R48-1"><title>R48.1 PA_EN</title></rect>
+<rect x="100.9" y="1074.2" width="22.3" height="21.3" rx="2.6" class="pad gnd far" id="p-R48-2"><title>R48.2 GND</title></rect>
+<rect x="1262.9" y="930.3" width="66.4" height="31.3" rx="3" class="body" id="b-R5"/>
+<rect x="1302.0" y="935.3" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R5-1"><title>R5.1 3V3</title></rect>
+<rect x="1267.9" y="935.3" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R5-2"><title>R5.2 CHG_DONE_N</title></rect>
+<text x="1296.1" y="925.3" class="des">R5</text>
+<rect x="996.8" y="1244.9" width="66.3" height="31.3" rx="3" class="ctx" id="b-R51"/>
+<rect x="1001.8" y="1249.9" width="22.3" height="21.3" rx="2.6" class="pad" id="p-R51-1"><title>R51.1 MICBIAS</title></rect>
+<rect x="1035.9" y="1249.9" width="22.3" height="21.3" rx="2.6" class="pad" id="p-R51-2"><title>R51.2 $3N206</title></rect>
+<rect x="774.4" y="1111.6" width="31.3" height="66.3" rx="3" class="ctx" id="b-R54"/>
+<rect x="779.4" y="1116.6" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R54-1"><title>R54.1 VSYS</title></rect>
+<rect x="779.4" y="1150.7" width="21.3" height="22.3" rx="2.6" class="pad far" id="p-R54-2"><title>R54.2 PWR_ON</title></rect>
+<rect x="1262.9" y="1056.2" width="66.3" height="31.3" rx="3" class="ctx" id="b-R8"/>
+<rect x="1267.9" y="1061.2" width="22.3" height="21.3" rx="2.6" class="pad far" id="p-R8-1"><title>R8.1 VBUS</title></rect>
+<rect x="1302.0" y="1061.2" width="22.3" height="21.3" rx="2.6" class="pad gnd far" id="p-R8-2"><title>R8.2 GND</title></rect>
+<rect x="34.4" y="1324.7" width="285.6" height="185.2" rx="3" class="ctx" id="b-SW3"/>
+<rect x="39.4" y="1329.7" width="39.4" height="29.5" rx="3.5" class="pad far" id="p-SW3-1"><title>SW3.1 $2N301</title></rect>
+<rect x="275.6" y="1329.7" width="39.4" height="29.5" rx="3.5" class="pad far" id="p-SW3-2"><title>SW3.2 $2N301</title></rect>
+<rect x="39.4" y="1475.4" width="39.4" height="29.5" rx="3.5" class="pad gnd far" id="p-SW3-3"><title>SW3.3 GND</title></rect>
+<rect x="275.6" y="1475.4" width="39.4" height="29.5" rx="3.5" class="pad gnd far" id="p-SW3-4"><title>SW3.4 GND</title></rect>
+<text x="177.2" y="1426.3" class="lm">按键 SW3</text>
+<rect x="1237.5" y="287.0" width="105.7" height="142.7" rx="3" class="ctx" id="b-U10"/>
+<rect x="1242.5" y="382.5" width="20.9" height="42.2" rx="2.5" class="pad far" id="p-U10-1"><title>U10.1 TOUCH_OUT</title></rect>
+<rect x="1279.9" y="382.5" width="20.9" height="42.2" rx="2.5" class="pad gnd far" id="p-U10-2"><title>U10.2 GND</title></rect>
+<rect x="1317.3" y="382.5" width="20.9" height="42.2" rx="2.5" class="pad far" id="p-U10-3"><title>U10.3 TOUCH_PAD</title></rect>
+<rect x="1317.3" y="292.0" width="20.9" height="42.2" rx="2.5" class="pad gnd far" id="p-U10-4"><title>U10.4 GND</title></rect>
+<rect x="1279.9" y="292.0" width="20.9" height="42.2" rx="2.5" class="pad far" id="p-U10-5"><title>U10.5 3V3</title></rect>
+<rect x="1242.5" y="292.0" width="20.9" height="42.2" rx="2.5" class="pad gnd far" id="p-U10-6"><title>U10.6 GND</title></rect>
+<text x="1290.4" y="362.4" class="ctxlbl">U10</text>
+<rect x="1047.0" y="820.0" width="183.6" height="286.2" rx="3" class="body" id="b-U2"/>
+<rect x="1052.0" y="1054.0" width="23.6" height="47.2" rx="2.8" class="pad gnd far" id="p-U2-1"><title>U2.1 GND</title></rect>
+<text x="1063.8" y="1082.6" class="pnum" style="font-size:15px">1</text>
+<rect x="1102.0" y="1054.0" width="23.6" height="47.2" rx="2.8" class="pad far" id="p-U2-2"><title>U2.2 $1N204</title></rect>
+<text x="1113.8" y="1082.6" class="pnum" style="font-size:15px">2</text>
+<rect x="1152.0" y="1054.0" width="23.6" height="47.2" rx="2.8" class="pad gnd far" id="p-U2-3"><title>U2.3 GND</title></rect>
+<text x="1163.8" y="1082.6" class="pnum" style="font-size:15px">3</text>
+<rect x="1202.0" y="1054.0" width="23.6" height="47.2" rx="2.8" class="pad far" id="p-U2-4"><title>U2.4 VBUS</title></rect>
+<text x="1213.8" y="1082.6" class="pnum" style="font-size:15px">4</text>
+<rect x="1202.0" y="825.0" width="23.6" height="47.2" rx="2.8" class="pad far" id="p-U2-5"><title>U2.5 VBAT</title></rect>
+<text x="1213.8" y="853.6" class="pnum" style="font-size:15px">5</text>
+<rect x="1152.0" y="825.0" width="23.6" height="47.2" rx="2.8" class="pad far" id="p-U2-6"><title>U2.6 CHG_DONE_N</title></rect>
+<text x="1163.8" y="853.6" class="pnum" style="font-size:15px">6</text>
+<rect x="1102.0" y="825.0" width="23.6" height="47.2" rx="2.8" class="pad far" id="p-U2-7"><title>U2.7 CHG_STAT_N</title></rect>
+<text x="1113.8" y="853.6" class="pnum" style="font-size:15px">7</text>
+<rect x="1052.0" y="825.0" width="23.6" height="47.2" rx="2.8" class="pad far" id="p-U2-8"><title>U2.8 VBUS</title></rect>
+<text x="1063.8" y="853.6" class="pnum" style="font-size:15px">8</text>
+<rect x="1073.8" y="915.9" width="129.9" height="94.5" rx="11.3" class="pad gnd far" id="p-U2-9"><title>U2.9 GND</title></rect>
+<text x="1138.8" y="968.1" class="pnum" style="font-size:15px">底部焊盘</text>
+<text x="1020.0" y="971.1" class="des" style="font-size:24px">U2</text>
+<rect x="442.7" y="1292.4" width="294.6" height="184.8" rx="3" class="ctx" id="b-U5"/>
+<rect x="658.9" y="1447.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-1"><title>U5.1 USB_DP</title></rect>
+<rect x="658.9" y="1397.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-2"><title>U5.2 USB_DN</title></rect>
+<rect x="658.9" y="1347.4" width="73.4" height="24.8" rx="3.0" class="pad gnd far" id="p-U5-3"><title>U5.3 GND</title></rect>
+<rect x="658.9" y="1297.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-4"><title>U5.4 CH340_RTS</title></rect>
+<rect x="447.7" y="1297.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-5"><title>U5.5 3V3</title></rect>
+<rect x="447.7" y="1347.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-6"><title>U5.6 CH340_TXD</title></rect>
+<rect x="447.7" y="1397.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-7"><title>U5.7 DBG_TX</title></rect>
+<rect x="447.7" y="1447.4" width="73.4" height="24.8" rx="3.0" class="pad far" id="p-U5-8"><title>U5.8 3V3</title></rect>
+<text x="590.0" y="1388.8" class="ctxlbl">U5</text>
+<rect x="79.3" y="748.6" width="184.8" height="294.6" rx="3" class="ctx" id="b-U6"/>
+<rect x="84.3" y="964.9" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-1"><title>U6.1 PA_EN</title></rect>
+<rect x="134.3" y="964.9" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-2"><title>U6.2 PA_BYP</title></rect>
+<rect x="184.3" y="964.9" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-3"><title>U6.3 $3N175</title></rect>
+<rect x="234.3" y="964.9" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-4"><title>U6.4 $3N178</title></rect>
+<rect x="234.3" y="753.6" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-5"><title>U6.5 $3N183</title></rect>
+<rect x="184.3" y="753.6" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-6"><title>U6.6 PA_VDD</title></rect>
+<rect x="134.3" y="753.6" width="24.8" height="73.4" rx="3.0" class="pad gnd far" id="p-U6-7"><title>U6.7 GND</title></rect>
+<rect x="84.3" y="753.6" width="24.8" height="73.4" rx="3.0" class="pad far" id="p-U6-8"><title>U6.8 $3N186</title></rect>
+<text x="171.7" y="900.0" class="ctxlbl">U6</text>
+<rect x="1253.7" y="558.7" width="102.5" height="122.2" rx="3" class="ctx" id="b-U9"/>
+<rect x="1270.0" y="656.2" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-1"><title>U9.1 3V3</title></rect>
+<rect x="1289.6" y="656.2" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-2"><title>U9.2 NET_46</title></rect>
+<rect x="1309.3" y="656.2" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-3"><title>U9.3 NET_47</title></rect>
+<rect x="1329.0" y="656.2" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-4"><title>U9.4 IMU_INT1</title></rect>
+<rect x="1331.6" y="634.0" width="19.7" height="11.0" rx="1.3" class="pad far" id="p-U9-5"><title>U9.5 3V3</title></rect>
+<rect x="1331.6" y="614.3" width="19.7" height="11.0" rx="1.3" class="pad gnd far" id="p-U9-6"><title>U9.6 GND</title></rect>
+<rect x="1331.6" y="594.6" width="19.7" height="11.0" rx="1.3" class="pad gnd far" id="p-U9-7"><title>U9.7 GND</title></rect>
+<rect x="1329.0" y="563.7" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-8"><title>U9.8 3V3</title></rect>
+<rect x="1309.3" y="563.7" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-9"><title>U9.9 NET_48</title></rect>
+<rect x="1289.6" y="563.7" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-10"><title>U9.10 NET_49</title></rect>
+<rect x="1270.0" y="563.7" width="11.0" height="19.7" rx="1.3" class="pad far" id="p-U9-11"><title>U9.11 NET_50</title></rect>
+<rect x="1258.7" y="594.6" width="19.7" height="11.0" rx="1.3" class="pad far" id="p-U9-12"><title>U9.12 3V3</title></rect>
+<rect x="1258.7" y="614.3" width="19.7" height="11.0" rx="1.3" class="pad far" id="p-U9-13"><title>U9.13 I2C1_SCL</title></rect>
+<rect x="1258.7" y="634.0" width="19.7" height="11.0" rx="1.3" class="pad far" id="p-U9-14"><title>U9.14 I2C1_SDA</title></rect>
+<text x="1305.0" y="623.8" class="ctxlbl">U9</text>
+<text x="690" y="534" class="des" style="font-size:22px">J3</text><text x="575" y="700" class="des" style="font-size:15px">R43</text><text x="355" y="541" class="des" style="font-size:15px">FB1</text><text x="420" y="586" class="des" style="font-size:13px">C23</text><text x="490" y="541" class="des" style="font-size:15px">C22</text><text x="470" y="374" class="des" style="font-size:15px">R42</text><g id="see"><rect x="325" y="370" width="480" height="225" rx="14"/><text x="565" y="660">量这一块</text></g><g id="marks"></g></svg>
+      <div class="boardtools"><button id="zoomAll">看整块</button><button id="zoomStep">放大到这一步</button></div>
+      <div class="orient">黄 = 焊盘</div>
+    </div>
+    <div class="side"><div class="card" id="card"></div></div>
+  </div>
+</div>
+<script>
+const FULL = [-20, -20, 1418, 1614.8];
+const S = [
+  { key:'prep', short:'准备', title:'先找到屏幕座子 J3', intro:true, red:[], black:null,
+    body:`<ol style="margin:0;padding-left:18px">
+      <li>让主板<b>有按键 SW3 的一面朝你</b>，方向和图上一样。</li>
+      <li>屏幕座子 <b>J3</b> 就是插屏幕排线的地方。它<b>左边</b>一排从左到右是 FB1、C23、C22，再往上一点是 R42。</li>
+      <li><b>屏幕插着，USB 插着</b>，电源开关打开。</li>
+      <li>万用表拨到<b>直流电压 20 V 档</b>。</li></ol>
+      <div class="expect">黑表笔全程不用换位置，一直点着 C22 上端（地）。<div class="alt">这几个元件挨得很近，表笔一次只碰一个焊盘，别滑到旁边。</div></div>` },
+  { key:'fb', short:'① FB1', title:'发光供电有没有过来', mode:'V', pair:true, red:['p-FB1-1','p-FB1-2'], alt:[], black:'p-C22-2', blackText:'C22 上端（地）',
+    where:'先量 FB1 下端，再量 FB1 上端', altText:'电从下端进、上端出，再送到屏幕',
+    labels:['FB1 下端','FB1 上端'], expect:'两处都在 3.5～5 V，而且几乎一样',
+    check:(v,h,v2)=> v<3 && v2<3 ? bad('电还没到 FB1，问题在前面的总供电。',['先确认黑表笔点在 C22 上端、电源开关已打开','确认无误就把读数发给 Claude，再往前查']) :
+      v<3 ? bad('下端没电、上端却有电，不合理。',['多半是下端没点准，重新量一次']) :
+      v2<3 ? bad('FB1 断了或虚焊，电到不了屏幕。这就能解释屏幕全黑。',['先断电，补焊 FB1 两端','还不行就换一颗 FB1（BLM18PG121SN1D，0603）','换之前先量 C22 两端有没有短路，否则会再烧']) :
+      Math.abs(v-v2)>0.3 ? bad('FB1 两端压差太大，它发热损坏，或屏幕那边漏电。',['摸一下 FB1 和屏幕排线烫不烫，烫就马上断电']) : ok('FB1 正常，电过来了。') },
+  { key:'c22', short:'② C22', title:'电有没有到屏幕座子旁', mode:'V', red:['p-C22-1'], alt:['p-C23-1'], black:'p-C22-2', blackText:'C22 上端（地），保持不动',
+    where:'C22 <b>下端</b>', altText:'也可以点 C23 下端，它们和 J3 第 15 脚是同一根线',
+    expect:'和刚才 FB1 上端一样（3.5～5 V）',
+    check:v=> v<3 ? bad('C22 这里没电。',['如果 FB1 上端有电，就是 C22 虚焊或没点准，重量一次']) : ok('发光供电已经到 J3 旁边。') },
+  { key:'en', short:'③ 开启信号', title:'屏幕的开启信号', mode:'V', red:['p-R42-1'], alt:[], black:'p-C22-2', blackText:'C22 上端（地），保持不动',
+    where:'R42 <b>左端</b>', altText:'它和 J3 第 1 脚是同一根线',
+    expect:'约 3.3 V',
+    check:v=> v<2.5 ? bad('开启信号没有出来，屏幕不会发光。',['再量一次，确认点的是左端','仍然没有，就补焊模组上的 P16 脚和 R42']) : v>3.7 ? bad('电压偏高，可能点到了旁边的供电。',['重新量一次']) : ok('开启信号正常。') },
+  { key:'fix', short:'④ 补焊', title:'补焊 J3 第 15 脚', info:true, red:['p-J3-15'], alt:[], black:null, focus:['p-J3-13','p-J3-24','p-J3-1','p-J3-12'],
+    body:`<ol style="margin:0;padding-left:18px">
+      <li><b>先拔 USB、断开电池</b>，再取下屏幕。</li>
+      <li>看清楚座子：第 15 脚在<b>下排，从左数第 3 个</b>（图上红框）。</li>
+      <li>先查座子里有没有歪针、脏东西，屏幕接头上有没有烧黑。</li>
+      <li>加一点助焊剂，用尖头烙铁在这个脚上轻碰一下，<b>不用另外加锡</b>。时间要短，座子的塑料怕烫。</li>
+      <li>断电状态用蜂鸣档，红表笔点 C22 下端，黑表笔分别点 <b>C22 上端</b>和 <b>R43 任意一端</b>（J3 左下方那颗）：<b>都不能持续响</b>。响了就是连锡，绝对不要上电，会烧坏主控。</li>
+      <li>装回屏幕，两头都压平，再接电池和 USB。</li></ol>
+      <div class="expect">左边是第 14 脚（3.3 V），右边是第 16 脚（地），<b>千万不要连锡</b>。<div class="alt">没把握就先不焊，换一块屏幕试也能判断。</div></div>` },
+  { key:'sum', short:'结果', title:'结果汇总', summary:true, red:[], black:null, focus:null },
+];
+const unit = s => s.mode==='C' ? 'µF' : 'V';
+function ok(msg){ return {ok:true, msg}; }
+function bad(msg, tips){ return {ok:false, msg, tips}; }
+
+let state = {}; try { state = JSON.parse(localStorage.getItem('lcdwiz')||'{}'); } catch(e) {}
+state.vals = state.vals || {}; state.res = state.res || {};
+let cur = state.cur || 0;
+const save = ()=> { try { localStorage.setItem('lcdwiz', JSON.stringify({...state, cur})); } catch(e) {} };
+const svg = document.getElementById('board'), marks = document.getElementById('marks');
+
+function bbox(id){ const e=document.getElementById(id); return e ? e.getBBox() : null; }
+function animateVB(t){
+  const from = svg.viewBox.baseVal; const f=[from.x,from.y,from.width,from.height];
+  const t0=performance.now(), d=450;
+  (function step(now){ const k=Math.min(1,(now-t0)/d), e=1-Math.pow(1-k,3);
+    svg.setAttribute('viewBox', f.map((a,i)=>a+(t[i]-a)*e).join(' ')); if(k<1) requestAnimationFrame(step); })(t0);
+}
+function focusOn(ids){
+  const bs = ids.map(bbox).filter(Boolean); if(!bs.length) return animateVB(FULL);
+  let x0=Math.min(...bs.map(b=>b.x)), y0=Math.min(...bs.map(b=>b.y)), x1=Math.max(...bs.map(b=>b.x+b.width)), y1=Math.max(...bs.map(b=>b.y+b.height));
+  const pad=60; x0-=pad; y0-=pad; x1+=pad; y1+=pad;
+  let w=Math.max(x1-x0,220), h=Math.max(y1-y0,260); const cx=(x0+x1)/2, cy=(y0+y1)/2;
+  animateVB([cx-w/2, cy-h/2, w, h]);
+}
+const NS='http://www.w3.org/2000/svg';
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); (parent||marks).appendChild(e); return e; }
+function mark(id, kind, label){
+  const b=bbox(id); if(!b) return; document.getElementById(id).classList.add('hot');
+  const m=5; const r=el('rect',{x:b.x-m,y:b.y-m,width:b.width+2*m,height:b.height+2*m,rx:5,class:'mk-ring '+kind});
+  if(kind==='r') el('rect',{x:b.x-m,y:b.y-m,width:b.width+2*m,height:b.height+2*m,rx:5,class:'mk-pulse'});
+  if(label){ const g=el('g',{class:'mk-tag'}); const tw=label.length*12+10, left=b.x<1030, tx=left ? b.x-m-4-tw : b.x+b.width+m+4, ty=b.y+b.height/2-9;
+    el('rect',{x:tx,y:ty,width:tw,height:18,fill: kind==='r'?'#d93025': kind==='k'?'#222':'#8a6a2a'},g);
+    el('text',{x:tx+tw/2,y:ty+13},g).textContent=label; }
+}
+function drawMarks(s){
+  marks.innerHTML=''; document.querySelectorAll('.pad.hot').forEach(p=>p.classList.remove('hot'));
+  const any = (s.red||[]).length || s.black;
+  svg.classList.toggle('focus', !!any); svg.classList.toggle('intro', !!s.intro);
+  (s.red||[]).forEach((id,i)=> mark(id,'r', s.info ? null : s.pair ? ('红'+(i+1)) : '红'));
+  (s.alt||[]).forEach((id,i)=> mark(id,'a', s.pair ? ('备'+(i+1)) : '备选'));
+  if(s.black) mark(s.black,'k','黑');
+}
+function renderSteps(){
+  const box=document.getElementById('steps'); box.innerHTML='';
+  S.forEach((s,i)=>{ const b=document.createElement('button'); b.textContent=s.short;
+    if(i===cur) b.className='cur'; else if(state.res[s.key]) b.className = state.res[s.key].ok?'ok':'bad';
+    b.onclick=()=>go(i); box.appendChild(b); });
+}
+function vddHalf(){ return null; }
+function renderCard(){
+  const s=S[cur], c=document.getElementById('card');
+  if(s.summary){ return renderSummary(c); }
+  const modeTxt = s.mode==='R' ? '电阻档（断电）' : s.mode==='C' ? '电容档（断电）' : s.mode==='V' ? '直流电压档（通电）' : '';
+  let h=`<div class="kicker">第 ${cur} / ${S.length-3} 步 ${modeTxt?'· '+modeTxt:''}</div><h2>${s.title}</h2>`;
+  if(s.info){ h=`<div class="kicker">断电操作</div><h2>${s.title}</h2>`+s.body+`<div class="nav"><button class="btn" id="prev">← 上一步</button><button class="btn pri" id="next">看结果 →</button></div>`; c.innerHTML=h; bindNav(); return; }
+  if(s.intro){ h+=s.body+`<div class="nav"><span></span><button class="btn pri" id="next">开始 →</button></div>`; c.innerHTML=h; bindNav(); return; }
+  h+=`<div class="probe"><span class="chip r">红</span><div>${s.where}<div class="alt">${s.altText||''}</div></div>
+      <span class="chip k">黑</span><div>${s.blackText}</div></div>`;
+  h+=`<div class="expect">正常值：<b>${s.expect}</b>${s.half? (vddHalf()? `<div class="alt">按你量的 VDD，一半 ≈ ${vddHalf().toFixed(2)} V</div>`:'<div class="alt">需要先完成第 1 步（VDD）</div>'):''}</div>`;
+  const vals = state.vals[s.key]||[];
+  const labels = s.pair ? s.labels : ['读数'];
+  labels.forEach((lb,i)=>{ h+=`<div class="entry"><span style="min-width:${s.pair?96:40}px">${lb}</span><input type="number" step="0.01" id="v${i}" value="${vals[i]??''}" placeholder="${unit(s)}"><span class="unit">${unit(s)}</span></div>`; });
+  h+=`<div class="verdict" id="verdict"></div>`;
+  h+=`<div class="nav"><button class="btn" id="prev">← 上一步</button><span><button class="btn" id="skip">跳过</button> <button class="btn pri" id="next">确定</button></span></div>`;
+  h+=`<div class="note">填完按回车或“确定”。异常时会给出下一步该查什么，也可以继续往下量。</div>`;
+  c.innerHTML=h; bindNav(); showVerdict(); document.getElementById('v0')?.focus();
+  c.querySelectorAll('input').forEach(inp=> inp.addEventListener('keydown', e=>{ if(e.key==='Enter') submit(); }));
+}
+function evalStep(s){
+  const v=(state.vals[s.key]||[]).map(parseFloat); if(v.some(isNaN)||!v.length) return null;
+  if(s.half && vddHalf()===null) return {ok:false,msg:'先完成第 1 步 VDD，才能判断这一步。',tips:[]};
+  return s.check(v[0], vddHalf(), v[1]);
+}
+function showVerdict(){
+  const s=S[cur], r=state.res[s.key], box=document.getElementById('verdict'); if(!box) return;
+  if(!r){ box.className='verdict'; return; }
+  box.className='verdict '+(r.ok?'ok':'bad');
+  box.innerHTML = (r.ok?'✓ ':'✗ ')+r.msg + (r.tips&&r.tips.length? '<ul>'+r.tips.map(t=>`<li>${t}</li>`).join('')+'</ul>':'');
+  const nb=document.getElementById('next'); if(nb) nb.textContent = '下一步 →';
+}
+function submit(){
+  const s=S[cur]; const n = s.pair?2:1; const vals=[];
+  for(let i=0;i<n;i++){ vals.push(document.getElementById('v'+i).value); }
+  if(vals.some(x=>x===''||isNaN(parseFloat(x)))){ const nb=document.getElementById('next');
+    if(state.res[s.key]) return go(cur+1); document.getElementById('v'+vals.findIndex(x=>x===''||isNaN(parseFloat(x)))).focus(); return; }
+  const changed = JSON.stringify(state.vals[s.key])!==JSON.stringify(vals);
+  state.vals[s.key]=vals; state.res[s.key]=evalStep(s); save(); renderSteps();
+  if(!changed) return go(cur+1);
+  showVerdict();
+}
+function bindNav(){
+  const n=document.getElementById('next'), p=document.getElementById('prev'), k=document.getElementById('skip');
+  if(n) n.onclick = ()=> S[cur].intro||S[cur].info ? go(cur+1) : submit();
+  if(p) p.onclick = ()=> go(cur-1);
+  if(k) k.onclick = ()=> go(cur+1);
+}
+function renderSummary(c){
+  let rows='', text='屏幕供电测量结果：\n';
+  S.filter(s=>!s.intro&&!s.summary&&!s.info).forEach(s=>{
+    const v=state.vals[s.key], r=state.res[s.key];
+    const vt = v ? v.join(' / ')+' '+unit(s) : '—';
+    const tag = r ? `<span class="tag ${r.ok?'ok':'bad'}">${r.ok?'正常':'异常'}</span>` : '<span class="tag na">未测</span>';
+    rows+=`<tr><td>${s.short}</td><td>${vt}</td><td>${tag}</td><td>${r?r.msg:''}</td></tr>`;
+    text+=`${s.short} ${s.title}: ${vt} ${r?(r.ok?'正常':'异常'):'未测'}\n`;
+  });
+  const R=state.res, K=['fb','c22','en'], cause=K.find(k=>R[k] && !R[k].ok), all=K.every(k=>R[k] && R[k].ok);
+  let end='';
+  if(cause) end=['bad',`先修「${S.find(s=>s.key===cause).title}」：${R[cause].msg}`];
+  else if(all) end=['bad','板子送出的供电和开启信号都正常。开启信号也确认到了屏幕。剩下两种可能：J3 第 15 脚没接触好，或屏幕的发光部分坏了。按第 ④ 步处理，还不亮就换一块屏幕试。'];
+  c.innerHTML = `<div class="kicker">汇总</div><h2>结果汇总</h2>
+    ${end? `<div class="verdict ${end[0]}" style="display:block">${end[1]}</div>`:''}
+    <table class="sum"><tr><th>步骤</th><th>读数</th><th></th><th>说明</th></tr>${rows}</table>
+    <div class="nav"><button class="btn" id="prev">← 上一步</button><span><button class="btn" id="reset">清空重来</button> <button class="btn pri" id="copy">复制结果</button></span></div>
+    <div class="note" id="copied">复制后直接粘贴给 Claude。</div>`;
+  document.getElementById('prev').onclick=()=>go(cur-1);
+  document.getElementById('reset').onclick=()=>{ state.vals={}; state.res={}; cur=0; save(); go(0); };
+  document.getElementById('copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(text); document.getElementById('copied').textContent='已复制，粘贴给 Claude 即可。'; }catch(e){ document.getElementById('copied').innerHTML='<pre style="white-space:pre-wrap">'+text+'</pre>'; } };
+}
+function go(i){
+  cur=Math.max(0,Math.min(S.length-1,i)); save(); const s=S[cur];
+  renderSteps(); renderCard(); drawMarks(s);
+  const ids = s.focus || [...(s.red||[]), ...(s.alt||[]), ...(s.black?[s.black]:[])];
+  if(s.summary || s.intro) animateVB(FULL); else focusOn(ids);
+}
+document.getElementById('zoomAll').onclick=()=>animateVB(FULL);
+document.getElementById('zoomStep').onclick=()=>go(cur);
+go(cur);
+</script>
+</body>
+</html>

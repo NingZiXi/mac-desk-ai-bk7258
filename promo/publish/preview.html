@@ -1,0 +1,102 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>详情页预览</title>
+<style>body{margin:0;background:#f3ecdb;color:#0b0a09;font:16px/1.8 "Noto Sans SC","Microsoft YaHei",sans-serif}nav{position:sticky;top:0;z-index:2;display:flex;gap:8px;padding:10px 16px;background:#0b0a09}nav button{border:0;padding:8px 16px;font:inherit;font-weight:700;background:none;color:#f3ecdb;cursor:pointer}nav button.on{background:#ff6b5e;color:#0b0a09}
+article{max-width:860px;margin:0 auto;padding:24px 20px 80px;background:#fff}article:not(.on){display:none}img{display:block;width:100%;margin:20px 0}h1{font-size:28px;line-height:1.4}h2{margin-top:44px;font-size:22px}table{width:100%;border-collapse:collapse}td,th{padding:8px 12px;border:1px solid #ddd6c6;text-align:left}blockquote{margin:0;padding:8px 16px;background:#f3ecdb}code{background:#f3ecdb;padding:1px 5px}a{color:#c23b2e;word-break:break-all}hr{margin:48px 0}</style>
+<nav><button data-t="oshwhub">立创开源平台</button><button data-t="makerworld">MakerWorld</button></nav><article id="oshwhub"><img class="cover" src="oshwhub/cover.jpg"><h1>DESK AI：巴掌大的 AI 复古小电脑</h1>
+<img src="oshwhub/01-talk.jpg">
+<p>一台能放在手心里的复古小电脑。按一下就能聊，摸摸它会变成猫，晃它会头晕，没人理它的时候自己会玩。</p>
+<p>主控是<b>立创·开源 BK7258 模组</b>，电路、外壳和我们写的固件代码全部公开。</p>
+<blockquote>图片里的机身是 3D 渲染，屏幕内容由固件的画图代码直接生成。</blockquote>
+<h2>它会做什么</h2>
+<img src="oshwhub/02-touch.jpg">
+<ul><li><b>聊天</b>：按一下按键开始说话，联网接入小智的云端大模型，回答逐字显示在屏幕上</li>
+<li><b>摸和晃</b>：屏幕不同位置有不同反应，用力晃几下会头晕</li>
+<li><b>两套皮肤</b>：大表情和小机器，手指按住屏幕 3 秒切换</li>
+<li><b>语音工具</b>：调音量和亮度、换皮肤、倒计时、番茄钟</li>
+<li><b>电子木鱼</b>：双击按键打开，敲一下功德 +1，断电也记得</li>
+</ul>
+<img src="oshwhub/03-screens.jpg">
+<img src="oshwhub/04-sea.jpg">
+<p>充电时屏幕会变成一片海，水位就是电量。</p>
+<h2>硬件</h2>
+<img src="oshwhub/06-boards.jpg">
+<h3>主板：35 × 40 mm，4 层</h3>
+<table><tr><th>功能</th><th>器件</th></tr>
+<tr><td>主控</td><td>立创·开源 BK7258 模组（Wi-Fi + 蓝牙）</td></tr>
+<tr><td>屏幕</td><td>2 寸 460×460 AMOLED，QSPI，CO5300 驱动，CST820 触摸</td></tr>
+<tr><td>电源</td><td>TLV62569 降压到 3.3 V；AO3401 + SS34 切换 USB 和电池</td></tr>
+<tr><td>充电</td><td>TP4056，1 A</td></tr>
+<tr><td>声音</td><td>ZTS6117 麦克风，HT6872 D 类功放</td></tr>
+<tr><td>传感</td><td>QMI8658A 六轴；TTP223 触摸</td></tr>
+<tr><td>下载</td><td>CH340N，自动复位，一根 USB-C 搞定</td></tr>
+</table>
+<h3>USB 小板：25 × 22 mm，2 层</h3>
+<p>USB-C 座、电源开关、SK62606 过压保护、自恢复保险丝、TVS 和 ESD 保护。用 1.25 mm 8P 排线接主板。</p>
+<h3>屏幕怎么接</h3>
+<ul><li>屏幕走 QSPI1，40 MHz；用屏幕的 TE 信号同步送图，画面不撕裂，动画约 30 帧/秒</li>
+<li>屏幕的发光供电单独取自系统电源，经磁珠和电容送到屏幕座第 15 脚，规格书允许 3.3～5.5 V</li>
+</ul>
+<h2>外壳</h2>
+<img src="oshwhub/05-explode.jpg">
+<p>四个 3D 打印件：底座、上壳、磁吸面框、按键。整机约 50 × 52 × 69 mm。STL、STEP 和源文件都在附件和仓库里。</p>
+<h2>复刻步骤</h2>
+<ol><li><b>打板</b>：两块板的 Gerber 直接下单，过孔 0.3/0.4 mm，属于常规工艺</li>
+<li><b>买元件</b>：按附件里的采购清单，大部分在立创商城有货。屏幕（鱼鹰光电 AM200Q460460FLS1，要带 CST820 触摸）和屏幕座（OK-14GF024-04）要到屏幕店家买</li>
+<li><b>焊接</b>：SK62606、QMI8658A 和麦克风是底部焊盘，要用热风枪；麦克风怕烫，最后焊，时间要短</li>
+<li><b>先查短路再上电</b>：3.3 V 对地、系统电源对地都不能短路</li>
+<li><b>烧录</b>：插上 USB-C，按仓库里的 <code>firmware/README.md</code> 编译和烧录</li>
+<li><b>配网</b>：连上名为 <code>MacDesk-XXXX</code> 的热点，选 2.4 GHz 的 Wi-Fi，再到小智控制台添加设备</li>
+<li><b>装外壳</b>：先装 USB 小板和主板，再接屏幕、放电池，最后扣上壳、吸上面框</li>
+</ol>
+<h2>我踩过的坑</h2>
+<ul><li><b>不要带电插拔屏幕。</b> 先拔 USB、再断开电池。我有一块屏就是插拔之后再也不亮了，触摸和驱动芯片都正常，就是不发光</li>
+<li><b>屏幕不亮先查虚焊。</b> 第一块板是模组 27 脚到 R35 的时钟线，以及屏幕座 5～8 脚没焊好</li>
+<li><b>C44 不要焊。</b> 它会让顶部触摸键变迟钝，常漏掉轻点</li>
+<li><b>插着电脑 USB 时顶部触摸键不准</b>，固件会自动忽略它；用电池或手机充电头时正常</li>
+<li><b>电池用带保护板的</b>，插之前核对正负极</li>
+</ul>
+<h2>目前还没做完的</h2>
+<ul><li>我这块板的麦克风要靠近说话才识别得准，怀疑是焊接时烫坏了，换新的之后再更新结果</li>
+<li>电量百分比是估算的，还没校准</li>
+<li>最新版外壳还没有打印验证</li>
+<li>“你好小智”语音唤醒要另外向博通购买授权码，不买就用按键</li>
+</ul>
+<h2>源码和许可</h2>
+<ul><li>仓库：<a href="https://github.com/NingZiXi/mac-desk-ai-bk7258">https://github.com/NingZiXi/mac-desk-ai-bk7258</a></li>
+<li>硬件：CERN-OHL-S-2.0　外壳和图片：CC BY-SA 4.0　我们写的固件代码：MIT</li>
+<li>固件基于博通的小智方案（Apache-2.0），其中唤醒词和 HMAC 两个库没有源码，详见仓库的 <code>THIRD_PARTY.md</code></li>
+</ul>
+<p>外形致敬上世纪八十年代的一体机。本项目是个人作品，与 Apple 没有关系。</p></article><article id="makerworld"><img class="cover" src="makerworld/cover-draft.jpg"><h1>DESK AI · 巴掌大的 AI 复古小电脑外壳</h1>
+<p>一台约 50 × 52 × 69 mm 的复古小电脑外壳，里面能装 2 寸方屏、电路板、喇叭和电池，做成会聊天、有表情的桌面摆件。只当摆件打印也可以。</p>
+<img src="makerworld/01-parts.jpg">
+<h2>打印</h2>
+<table><tr><th>零件</th><th>摆放</th><th>支撑</th></tr>
+<tr><td>底座</td><td>地板朝下</td><td>不需要</td></tr>
+<tr><td>上壳</td><td>顶朝下</td><td>不需要</td></tr>
+<tr><td>面框</td><td>正面朝下</td><td>不需要</td></tr>
+<tr><td>按键</td><td>正面朝下、顶杆朝上，建议加 brim</td><td>不需要</td></tr>
+</table>
+<ul><li>PLA，0.4 mm 喷嘴，0.20 mm 层高</li>
+<li>切片时打开“不支撑桥接”</li>
+</ul>
+<h2>装配</h2>
+<img src="makerworld/02-assembly.jpg">
+<ol><li>USB 小板斜着插进底座背面的开口，2 颗 M2 自攻螺丝固定</li>
+<li>主板贴在前板背后，4 颗 M2×6 自攻螺丝，不要用更长的</li>
+<li>断电后插好屏幕排线，把屏幕放进前面的槽</li>
+<li>放电池，用泡棉胶固定</li>
+<li>喇叭粘在上壳里，上壳从上往下滑到底，底部拧 2 颗 M2×8</li>
+<li>面框靠磁铁吸上去</li>
+</ol>
+<p>另需：Φ4×2 mm 圆磁铁 12 颗（注意极性，点胶固定，不要硬压）、3525 腔体喇叭、1S 锂电池（空间约 34 × 20 × 55 mm）。</p>
+<h2>电路和固件</h2>
+<p>电路、元件清单和固件源码都是开源的，见 GitHub：NingZiXi/mac-desk-ai-bk7258</p>
+<img src="makerworld/03-back.jpg">
+<p>许可：CC BY-SA 4.0。外形致敬上世纪八十年代的一体机，与 Apple 没有关系。</p>
+<hr>
+<h1>DESK AI · Retro mini computer shell</h1>
+<p>A palm-sized retro computer shell (about 50 × 52 × 69 mm). It holds a 2&quot; square display, a small circuit board, a speaker and a battery, and turns into a desktop companion that talks and has moods. You can also print it just as a decoration.</p>
+<p><b>Printing:</b> four parts, no supports. Base floor-down, hood top-down, bezel face-down, button stem-up (a brim helps). PLA, 0.4 mm nozzle, 0.20 mm layers. Turn on &quot;Don&#x27;t support bridges&quot;.</p>
+<p><b>You also need:</b> 12 round magnets Φ4×2 mm (mind the polarity, glue them, do not force them in), M2 self-tapping screws (4 × M2×6 for the main board, 2 for the USB board, 2 × M2×8 for the hood), a 3525 speaker and a 1S lithium battery (space about 34 × 20 × 55 mm).</p>
+<p><b>Electronics and firmware</b> are open source on GitHub: NingZiXi/mac-desk-ai-bk7258</p>
+<p>Licence: CC BY-SA 4.0. Inspired by 1980s all-in-one computers. Not affiliated with Apple.</p></article>
+<script>const f=n=>{for(const e of document.querySelectorAll('article'))e.classList.toggle('on',e.id===n);for(const b of document.querySelectorAll('nav button'))b.classList.toggle('on',b.dataset.t===n);scrollTo(0,0)};document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>f(b.dataset.t));f('oshwhub')</script>

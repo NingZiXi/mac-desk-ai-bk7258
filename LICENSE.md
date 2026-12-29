@@ -8,7 +8,7 @@
 | `enclosure/` | CAD、STL、打印工程 | CC BY-SA 4.0（署名-相同方式共享） | [enclosure/LICENSE](enclosure/LICENSE) |
 | `firmware/` | 固件中我们自己写的部分 | MIT | [firmware/LICENSE](firmware/LICENSE) |
 | `firmware/app/` | 来自博通小智方案的部分 | Apache-2.0 | [firmware/app/LICENSE-APACHE](firmware/app/LICENSE-APACHE) |
-| `docs/` 及各 README | 文档与图片 | CC BY-SA 4.0 | [docs/LICENSE](docs/LICENSE) |
+| `docs/`、`promo/` 及各 README | 文档与图片 | CC BY-SA 4.0 | [docs/LICENSE](docs/LICENSE) |
 
 简单说明（以许可证全文为准）：
 
@@ -19,7 +19,7 @@
 | Directory | License |
 | ---- | ---- |
 | `hardware/` | CERN-OHL-S-2.0 |
-| `enclosure/`, `docs/` | CC-BY-SA-4.0 |
+| `enclosure/`, `docs/`, `promo/` | CC-BY-SA-4.0 |
 | `firmware/` (our own code) | MIT |
 | `firmware/app/` (from Beken) | Apache-2.0 |
 | third-party parts | see [THIRD_PARTY.md](THIRD_PARTY.md) |

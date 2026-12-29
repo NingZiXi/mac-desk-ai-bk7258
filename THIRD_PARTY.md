@@ -28,6 +28,12 @@
 - 丝印字体 [Ark Pixel](https://github.com/TakWolf/ark-pixel-font)：SIL OFL 1.1
 - 元件的符号、封装和 3D 模型来自嘉立创EDA 元件库；立创·开源 BK7258 模组和 OSPTEK 屏幕的资料归各自权利人所有
 
+## 宣传片和海报
+
+- `promo/vendor/`：[three.js](https://github.com/mrdoob/three.js)，MIT，见目录内 LICENSE
+- 画面里的字用思源黑体（Noto Sans SC）渲染：SIL OFL 1.1
+- 配乐由 `promo/tools/music.py` 合成，没有用现成音乐
+
 ## 商标
 
 Macintosh 和苹果标志是 Apple Inc. 的商标。本项目是个人致敬作品，与 Apple 没有关系，也未获其认可。制作来销售时请换掉外壳按键上的标志和相关名称。开源许可证不授予任何商标权。

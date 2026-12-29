@@ -1,13 +1,15 @@
-# 麦金塔桌面 AI 伙伴（BK7258）
+# DESK AI：巴掌大的 AI 复古小电脑
 
-一台只有掌心大小的复古"小麦金塔"桌面摆件，里面装着一个能听、能说、能看表情的 AI 伙伴。
+![DESK AI](promo/publish/oshwhub/cover.jpg)
+
+一台只有掌心大小的复古小电脑，里面装着一个能听、能说、有表情的 AI 伙伴。按一下就能聊，摸摸它会变成猫，晃它会头晕，没人理它的时候自己会玩。
 
 <p align="center">
   <img src="docs/images/enclosure-front.png" width="45%" alt="外壳正面渲染" />
   <img src="docs/images/enclosure-xray.png" width="45%" alt="外壳透视，内部为屏幕、电池和电路板" />
 </p>
 
-外形致敬经典一体机：米白色机身，前面一块 2 寸方形 AMOLED 屏幕当"显示器"，下面是软盘口造型的装饰槽，背面有散热格栅、铭牌、电源开关和 USB-C 口。主控用立创开源 BK7258 模组，联网后接入大模型语音对话。屏幕显示表情和信息，还能通过触摸和姿态感应和它互动。
+外形致敬上世纪八十年代的一体机：米白色机身，前面一块 2 寸方形 AMOLED 屏幕当"显示器"，下面是软盘口造型的装饰槽，背面有散热格栅、铭牌、电源开关和 USB-C 口。主控用立创开源 BK7258 模组，联网后接入大模型语音对话。屏幕显示表情和信息，还能通过触摸和姿态感应和它互动。
 
 <p align="center">
   <img src="docs/images/skin-mac.png" width="80%" alt="小 Mac 皮肤：待机、聆听、喜欢、头晕、睡觉和小剧场" /><br />
@@ -47,7 +49,8 @@
 │   ├── scripts/              编译、烧录和调试脚本
 │   ├── tests/                不用板子的电脑端测试
 │   └── ui-design/            两套皮肤的设计稿（浏览器打开）
-└── docs/                     图片、电源说明和功放排查向导
+├── promo/                    宣传片源文件、平台封面和详情图
+└── docs/                     图片、电源说明和焊接排查向导（浏览器打开）
 ```
 
 各部分的详细说明见 [hardware/README.md](hardware/README.md)、[enclosure/README.md](enclosure/README.md)、[firmware/README.md](firmware/README.md)。
@@ -68,6 +71,12 @@
 3. **焊接**：对照 `hardware/*/` 下的原理图和 PCB 分层 PDF 手工焊接
 4. **打印外壳**：用 `enclosure/stl/` 切片打印，装配顺序见 [enclosure/README.md](enclosure/README.md)
 5. **烧录固件**：USB-C 直连电脑，板载 CH340N 串口自动复位下载，见 [firmware/README.md](firmware/README.md)
+
+## 注意
+
+- **不要带电插拔屏幕**：先拔 USB、再断开电池。实测有一块屏插拔后不再发光
+- 电池用带保护板的 1S 锂电池，插之前核对正负极
+- 屏幕、功放、麦克风、充电不正常时，用浏览器打开 `docs/` 里的 `lcd-debug`、`amp-debug`、`mic-debug`、`charge-debug`，照着一步步量
 
 ## 状态
 
